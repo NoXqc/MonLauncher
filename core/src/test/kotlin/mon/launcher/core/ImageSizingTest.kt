@@ -48,6 +48,52 @@ class ImageSizingTest {
         assertEquals(PixelSize(64, 64), fitSize(PixelSize(64, 64), PixelSize(223, 112)))
     }
 
+    private val screen = PixelSize(1920, 1080)
+    private val cap = 6L * 1920 * 1080
+
+    @Test
+    fun `a 4K landscape photo is scaled to the screen with nothing cropped`() {
+        val plan = decodePlan(PixelSize(3840, 2160), screen, cap)
+        assertEquals(PixelSize(1920, 1080), plan.scaled)
+        assertEquals(PixelSize(1920, 1080), plan.crop)
+        assertEquals(0, plan.cropLeft)
+        assertEquals(0, plan.cropTop)
+    }
+
+    @Test
+    fun `a portrait photo is scaled to the screen width and center-cropped`() {
+        // A 12 MP phone photo, already turned upright.
+        val plan = decodePlan(PixelSize(3000, 4000), screen, cap)
+        assertEquals(PixelSize(1920, 2560), plan.scaled)
+        assertEquals(PixelSize(1920, 1080), plan.crop)
+        assertEquals((2560 - 1080) / 2, plan.cropTop)
+    }
+
+    @Test
+    fun `a small picture isn't enlarged while decoding`() {
+        val plan = decodePlan(PixelSize(800, 600), screen, cap)
+        assertEquals(PixelSize(800, 600), plan.scaled)
+        assertEquals(PixelSize(800, 450), plan.crop)
+        assertEquals(75, plan.cropTop)
+    }
+
+    @Test
+    fun `a very long thin picture stays under the pixel cap`() {
+        val plan = decodePlan(PixelSize(60000, 1000), screen, cap)
+        assertTrue(plan.scaled.width.toLong() * plan.scaled.height <= cap, "scaled: ${plan.scaled}")
+        assertEquals(1920.0 / 1080, plan.crop.width.toDouble() / plan.crop.height, 0.02)
+    }
+
+    @Test
+    fun `the crop always fits inside the scaled picture`() {
+        for (source in listOf(PixelSize(1, 1), PixelSize(5000, 3), PixelSize(3, 5000), PixelSize(1921, 1081), PixelSize(12000, 9000))) {
+            val plan = decodePlan(source, screen, cap)
+            assertTrue(plan.cropLeft >= 0 && plan.cropTop >= 0, "$source: $plan")
+            assertTrue(plan.cropLeft + plan.crop.width <= plan.scaled.width, "$source: $plan")
+            assertTrue(plan.cropTop + plan.crop.height <= plan.scaled.height, "$source: $plan")
+        }
+    }
+
     @Test
     fun `sizes never reach zero`() {
         assertEquals(1, fitSize(PixelSize(10000, 1), PixelSize(100, 100)).height)

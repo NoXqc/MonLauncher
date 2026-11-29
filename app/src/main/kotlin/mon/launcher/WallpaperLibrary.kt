@@ -15,6 +15,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
+import mon.launcher.core.PixelSize
 import java.io.File
 import java.io.InputStream
 
@@ -144,7 +145,8 @@ class WallpaperLibrary(private val context: Context) {
         val key = wallpaperVersion(file)
         thumbs.get(key)?.let { return it }
         return withContext(THUMBNAIL_DECODER) {
-            val cached = File(thumbDir, Integer.toHexString(key.hashCode()) + ".jpg")
+            // "#2": made with ImageDecoder, so phone photos are upright. Older thumbnails are made again.
+            val cached = File(thumbDir, Integer.toHexString("$key#2".hashCode()) + ".jpg")
             val bitmap = (if (cached.exists()) BitmapFactory.decodeFile(cached.path) else null)
                 ?: decodeSmall(file)?.also { small ->
                     runCatching {
@@ -156,22 +158,9 @@ class WallpaperLibrary(private val context: Context) {
         }
     }
 
-    private fun decodeSmall(file: File): Bitmap? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.path, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        val sample = sampleSize(bounds.outWidth, bounds.outHeight, THUMB_WIDTH, 1)
-        val decoded = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
-        // Crop tall images to a center square, so a very tall image doesn't make a huge thumbnail.
-        // Thumbnails are shown at 16:9, so nothing visible is lost.
-        val source = if (decoded.height > decoded.width) {
-            Bitmap.createBitmap(decoded, 0, (decoded.height - decoded.width) / 2, decoded.width, decoded.width)
-        } else {
-            decoded
-        }
-        val height = (THUMB_WIDTH.toLong() * source.height / source.width).toInt().coerceAtLeast(1)
-        return if (source.width > THUMB_WIDTH) Bitmap.createScaledBitmap(source, THUMB_WIDTH, height, true) else source
-    }
+    /** Thumbnails are shown at 16:9, so they're decoded straight to that shape: nothing visible is lost. */
+    private fun decodeSmall(file: File): Bitmap? =
+        decodeScreenSized(file, PixelSize(THUMB_WIDTH, THUMB_WIDTH * 9 / 16), MAX_DECODE_PIXELS)
 
     private fun images(dir: File, depth: Int): List<File> {
         if (depth <= 0) return emptyList()

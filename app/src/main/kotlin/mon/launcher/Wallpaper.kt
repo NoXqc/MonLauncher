@@ -2,8 +2,12 @@ package mon.launcher
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import mon.launcher.core.PixelSize
+import mon.launcher.core.decodePlan
 import java.io.File
 
 /**
@@ -27,23 +31,24 @@ fun wallpaperVersion(file: File) = "${file.path}:${file.lastModified()}:${file.l
  * Six 1080p screens, about 50 MB.
  * Lets a 12 MP portrait photo decode at full size, so it stays sharp after cropping.
  */
-private const val MAX_DECODE_PIXELS = 6L * 1920 * 1080
+internal const val MAX_DECODE_PIXELS = 6L * 1920 * 1080
 
 /**
- * Doubles the sample size while both sides stay at least [minWidth]x[minHeight].
- * Then keeps doubling until the image has at most [MAX_DECODE_PIXELS].
- * Without the cap, a 60 MP photo decoded at full size would need hundreds of MB.
- * The second step is for very long, thin images (e.g. 60000x1000).
+ * Decodes [file] straight into a [target]-shaped picture: scaled down and center-cropped by the decoder,
+ * so the full-size photo is never in memory (a 12 MP photo used to need about 50 MB, plus copies).
+ * ImageDecoder also turns phone photos upright from their EXIF orientation, which BitmapFactory ignores.
+ * The result can be smaller than [target] for small pictures. Null if it can't be read.
  */
-internal fun sampleSize(width: Int, height: Int, minWidth: Int, minHeight: Int): Int {
-    var sample = 1
-    while (width / (sample * 2) >= minWidth && height / (sample * 2) >= minHeight) sample *= 2
-    // Rounded up, so a side that shrinks below one pixel is still counted as one.
-    while (ceilDiv(width, sample) * ceilDiv(height, sample) > MAX_DECODE_PIXELS) sample *= 2
-    return sample
-}
-
-private fun ceilDiv(a: Int, b: Int): Long = (a.toLong() + b - 1) / b
+internal fun decodeScreenSized(file: File, target: PixelSize, maxPixels: Long): Bitmap? = runCatching {
+    ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
+        // Software, because the blurs read the pixels.
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        // info.size is already upright.
+        val plan = decodePlan(PixelSize(info.size.width, info.size.height), target, maxPixels)
+        decoder.setTargetSize(plan.scaled.width, plan.scaled.height)
+        decoder.crop = Rect(plan.cropLeft, plan.cropTop, plan.cropLeft + plan.crop.width, plan.cropTop + plan.crop.height)
+    }
+}.onFailure { logProblem("Couldn't decode ${file.name}", it) }.getOrNull()
 
 object Wallpaper {
     private const val WIDTH = 1920
@@ -52,6 +57,9 @@ object Wallpaper {
     /** Wallpapers kept in the cache. */
     private const val CACHED = 4
 
+    /** 2: decoded with ImageDecoder, so phone photos are upright. */
+    private const val CACHE_FORMAT = 2
+
     /**
      * Returns null if [file] can't be read.
      * Results are cached under [cacheRoot]. Decoding and blurring a large photo takes seconds.
@@ -59,11 +67,13 @@ object Wallpaper {
     fun load(cacheRoot: File, file: File): WallpaperImages? {
         if (!file.canRead()) return null
         val version = wallpaperVersion(file)
-        val dir = File(cacheRoot, Integer.toHexString(version.hashCode()))
-        readCache(dir, version)?.let { dir.setLastModified(System.currentTimeMillis()); return it }
+        // The processing format is part of the key, so pictures cached before a change are made again.
+        val stamp = "$version#$CACHE_FORMAT"
+        val dir = File(cacheRoot, Integer.toHexString(stamp.hashCode()))
+        readCache(dir, stamp, version)?.let { dir.setLastModified(System.currentTimeMillis()); return it }
         val fresh = decode(file) ?: return null
         runCatching {
-            writeCache(dir, version, fresh)
+            writeCache(dir, stamp, fresh)
             prune(cacheRoot)
         }
         return fresh.toImages(version)
@@ -86,8 +96,8 @@ object Wallpaper {
         )
     }
 
-    private fun readCache(dir: File, version: String): WallpaperImages? = runCatching {
-        if (File(dir, "stamp").readText() != version) return null
+    private fun readCache(dir: File, stamp: String, version: String): WallpaperImages? = runCatching {
+        if (File(dir, "stamp").readText() != stamp) return null
         Processed(
             sharp = BitmapFactory.decodeFile(File(dir, "sharp.jpg").path) ?: return null,
             glassSmall = BitmapFactory.decodeFile(File(dir, "glass.png").path) ?: return null,
@@ -105,15 +115,13 @@ object Wallpaper {
     }
 
     private fun decode(file: File): Processed? {
-        val width = WIDTH
-        val height = HEIGHT
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.path, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        val sample = sampleSize(bounds.outWidth, bounds.outHeight, width, height)
-        val decoded = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
-            ?: return null
-        val sharp = centerCrop(decoded, width, height)
+        val decoded = decodeScreenSized(file, PixelSize(WIDTH, HEIGHT), MAX_DECODE_PIXELS) ?: return null
+        val sharp = if (decoded.width == WIDTH && decoded.height == HEIGHT) {
+            decoded
+        } else {
+            // Small or extreme pictures come out smaller than the screen.
+            Bitmap.createScaledBitmap(decoded, WIDTH, HEIGHT, true)
+        }
         return Processed(
             sharp = sharp,
             glassSmall = smallBlur(sharp, shrink = 2, radius = 3),
@@ -125,15 +133,6 @@ object Wallpaper {
     private fun smallBlur(src: Bitmap, shrink: Int, radius: Int): Bitmap {
         val small = Bitmap.createScaledBitmap(src, src.width / shrink, src.height / shrink, true)
         return boxBlur(boxBlur(small, radius), radius)
-    }
-
-    private fun centerCrop(src: Bitmap, width: Int, height: Int): Bitmap {
-        val scale = maxOf(width.toFloat() / src.width, height.toFloat() / src.height)
-        // At least 1 pixel: very thin images can round down to 0.
-        val w = (width / scale).toInt().coerceIn(1, src.width)
-        val h = (height / scale).toInt().coerceIn(1, src.height)
-        val cropped = Bitmap.createBitmap(src, (src.width - w) / 2, (src.height - h) / 2, w, h)
-        return Bitmap.createScaledBitmap(cropped, width, height, true)
     }
 
     private fun boxBlur(src: Bitmap, radius: Int): Bitmap {

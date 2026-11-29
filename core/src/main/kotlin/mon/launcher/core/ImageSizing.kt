@@ -21,6 +21,28 @@ fun coverSize(source: PixelSize, target: PixelSize): PixelSize {
     )
 }
 
+/**
+ * How to decode a picture straight into a [target]-shaped image: scale it to [scaled] (never up, and
+ * never past [maxPixels]), then keep the centered [crop] of that, which has the target's aspect ratio.
+ * Decoders can do both while decoding, so the full-size picture is never in memory.
+ * The crop can come out smaller than [target] (small or extreme pictures); the caller scales it up.
+ */
+data class DecodePlan(val scaled: PixelSize, val cropLeft: Int, val cropTop: Int, val crop: PixelSize)
+
+fun decodePlan(source: PixelSize, target: PixelSize, maxPixels: Long): DecodePlan {
+    var scale = max(target.width.toDouble() / source.width, target.height.toDouble() / source.height).coerceAtMost(1.0)
+    val pixels = source.width.toDouble() * source.height * scale * scale
+    if (pixels > maxPixels) scale *= kotlin.math.sqrt(maxPixels / pixels)
+    val scaled = PixelSize(
+        (source.width * scale).roundToInt().coerceIn(1, source.width),
+        (source.height * scale).roundToInt().coerceIn(1, source.height),
+    )
+    // The largest centered area with the target's aspect ratio.
+    val cropWidth = min(scaled.width.toLong(), scaled.height.toLong() * target.width / target.height).toInt().coerceAtLeast(1)
+    val cropHeight = min(scaled.height.toLong(), scaled.width.toLong() * target.height / target.width).toInt().coerceAtLeast(1)
+    return DecodePlan(scaled, (scaled.width - cropWidth) / 2, (scaled.height - cropHeight) / 2, PixelSize(cropWidth, cropHeight))
+}
+
 /** Rounds up, but treats 318.00000000000006 as 318. */
 private fun ceilTolerant(value: Double) = ceil(value - 1e-6).toInt()
 
