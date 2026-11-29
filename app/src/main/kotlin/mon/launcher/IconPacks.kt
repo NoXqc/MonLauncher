@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.util.DisplayMetrics
 import androidx.core.graphics.drawable.toBitmap
 import mon.launcher.core.LogoCatalog
+import mon.launcher.core.PixelSize
 import org.xmlpull.v1.XmlPullParser
 
 data class IconPack(val packageName: String, val label: String)
@@ -48,14 +49,15 @@ class IconPacks(private val context: Context) {
         return catalog
     }
 
-    fun load(pack: String, name: String): Bitmap? {
+    /** The pack's image for [name], trimmed and scaled down to fit [box]. */
+    fun load(pack: String, name: String, box: PixelSize): Bitmap? {
         val res = pm.getResourcesForApplication(pack)
         val id = res.getIdentifier(name, "drawable", pack).takeIf { it != 0 } ?: return null
         val drawable = runCatching { res.getDrawableForDensity(id, DisplayMetrics.DENSITY_XXXHIGH, null) }.getOrNull()
             ?: res.getDrawable(id, null)
         val width = drawable.intrinsicWidth.takeIf { it > 0 } ?: 512
         val height = drawable.intrinsicHeight.takeIf { it > 0 } ?: 512
-        return trimTransparent(drawable.toBitmap(width, height))
+        return trimTransparent(drawable.toBitmap(width, height)).fittedInto(box)
     }
 
     /** If an app has several entries, use the one for its launch activity, else the first. */

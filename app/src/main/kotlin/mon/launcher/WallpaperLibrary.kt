@@ -9,6 +9,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +34,10 @@ class WallpaperLibrary(private val context: Context) {
     private val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
     private val prefs = context.getSharedPreferences("wallpapers", Context.MODE_PRIVATE)
     private val thumbDir = File(context.cacheDir, "wallpaper-thumbs")
-    private val thumbs = LruCache<String, ImageBitmap>(48)
+    /** Limited by memory, not count. A 480-wide thumbnail is about 0.5 MB, so this holds about 24. */
+    private val thumbs = object : LruCache<String, ImageBitmap>(12 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap) = value.asAndroidBitmap().allocationByteCount / 1024
+    }
 
     /** Only runs once, so a deleted default doesn't come back. */
     fun seedDefault() {

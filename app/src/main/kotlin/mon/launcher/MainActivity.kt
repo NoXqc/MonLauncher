@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
         apps = AppSource(this)
         store = StateStore(this)
         iconPacks = IconPacks(this)
-        images = TileImages(apps, iconPacks)
+        images = TileImages(apps, iconPacks, TileArtSizes(resources.displayMetrics.density))
         sounds = Sounds(this)
         settingsStore = SettingsStore(this)
         wallpapers = WallpaperLibrary(this)

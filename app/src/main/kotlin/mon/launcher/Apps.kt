@@ -11,6 +11,9 @@ import android.provider.Settings
 import android.util.DisplayMetrics
 import androidx.core.graphics.drawable.toBitmap
 import mon.launcher.core.InstalledApp
+import mon.launcher.core.PixelSize
+import mon.launcher.core.coverSize
+import mon.launcher.core.fitSize
 import mon.launcher.core.Place
 import mon.launcher.core.SavedState
 
@@ -67,8 +70,11 @@ class AppSource(private val context: Context) {
         }.onFailure { logProblem("Couldn't open system screen ${intent.action}", it) }
     }
 
-    /** Adaptive icons use only the foreground layer, so the tile background shows behind it. */
-    fun iconArtwork(packageName: String, transparentOnly: Boolean = false): Bitmap? = safely {
+    /**
+     * Adaptive icons use only the foreground layer, so the tile background shows behind it.
+     * Trimmed, then scaled down to fit [box].
+     */
+    fun iconArtwork(packageName: String, box: PixelSize, transparentOnly: Boolean = false): Bitmap? = safely {
         val info = pm.getApplicationInfo(packageName, 0)
         val drawable = runCatching {
             pm.getResourcesForApplication(info).getDrawableForDensity(info.icon, DisplayMetrics.DENSITY_XXXHIGH, null)
@@ -76,17 +82,22 @@ class AppSource(private val context: Context) {
         // Legacy icons include their own background.
         if (transparentOnly && drawable !is AdaptiveIconDrawable) return@safely null
         val art = (drawable as? AdaptiveIconDrawable)?.foreground ?: drawable
-        trimTransparent(art.toBitmap(ICON_SIZE, ICON_SIZE))
+        trimTransparent(art.toBitmap(ICON_SIZE, ICON_SIZE)).fittedInto(box)
     }
 
-    fun banner(packageName: String): Bitmap? = safely {
+    /**
+     * The TV banner, drawn straight at the smallest size that still covers [tile].
+     * Some apps ship banners far bigger than a tile (2560x1440 is 14.7 MB as a bitmap).
+     */
+    fun banner(packageName: String, tile: PixelSize): Bitmap? = safely {
         val component = (pm.getLeanbackLaunchIntentForPackage(packageName) ?: pm.getLaunchIntentForPackage(packageName))?.component
         val drawable = component?.let { runCatching { pm.getActivityBanner(it) }.getOrNull() }
             ?: pm.getApplicationBanner(packageName)
             ?: return@safely null
         val width = drawable.intrinsicWidth.takeIf { it > 0 } ?: BANNER_WIDTH
         val height = drawable.intrinsicHeight.takeIf { it > 0 } ?: BANNER_WIDTH * 9 / 16
-        drawable.toBitmap(width, height)
+        val size = coverSize(PixelSize(width, height), tile)
+        drawable.toBitmap(size.width, size.height)
     }
 
     private fun <T> safely(block: () -> T?): T? = try {
@@ -115,6 +126,12 @@ fun trimTransparent(src: Bitmap): Bitmap {
     }
     if (right < left || bottom < top) return src
     return Bitmap.createBitmap(src, left, top, right - left + 1, bottom - top + 1)
+}
+
+/** Scales down to fit inside [box], keeping the aspect ratio. Returns this bitmap if it already fits. */
+fun Bitmap.fittedInto(box: PixelSize): Bitmap {
+    val size = fitSize(PixelSize(width, height), box)
+    return if (size.width == width && size.height == height) this else Bitmap.createScaledBitmap(this, size.width, size.height, true)
 }
 
 class StateStore(context: Context) {

@@ -50,6 +50,13 @@ private val tileShape = RoundedCornerShape(TILE_CORNER)
 /** Focus within this time of a tile appearing snaps instead of animating. */
 private const val INITIAL_FOCUS_MS = 600L
 
+/** How much a focused tile grows (6%). */
+const val FOCUS_GROWTH = 0.06f
+
+/** Logos (art that isn't a full banner) sit inside this much padding on each side, as a fraction of the tile. */
+const val ART_PAD_X = 0.15f
+const val ART_PAD_Y = 0.2f
+
 @Composable
 fun AppTile(
     tile: Tile,
@@ -77,7 +84,7 @@ private fun TileContent(tile: Tile, art: TileArt?, size: DpSize) {
         Image(
             it,
             tile.label,
-            Modifier.fillMaxSize().padding(horizontal = size.width * 0.15f, vertical = size.height * 0.2f),
+            Modifier.fillMaxSize().padding(horizontal = size.width * ART_PAD_X, vertical = size.height * ART_PAD_Y),
             contentScale = ContentScale.Fit,
         )
     }
@@ -172,7 +179,7 @@ private fun FocusableTile(
         modifier
             .size(size)
             .graphicsLayer {
-                val scale = (1f + 0.06f * lit) * dip
+                val scale = (1f + FOCUS_GROWTH * lit) * dip
                 scaleX = scale
                 scaleY = scale
             }
