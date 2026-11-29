@@ -53,6 +53,9 @@ class MainActivity : ComponentActivity() {
         override fun onReceive(context: Context, intent: Intent) = refreshApps()
     }
 
+    /** Android's count of package changes as of the last app list read. See [packagesChangedSinceRead]. */
+    private var packageSequence = 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (CrashLog.inCrashLoop(this)) {
@@ -121,6 +124,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val pack = iconPacks.effective(settings.iconPack)
             images.pack = pack
+            packagesChangedSinceRead()
             val catalog = withContext(Dispatchers.IO) { iconPacks.catalog(pack) }
             val installed = withContext(Dispatchers.IO) { apps.installed() }
             val started = Home.start(installed, store.load(), DEFAULT_DOCK, catalog)
@@ -140,7 +144,9 @@ class MainActivity : ComponentActivity() {
         if (recovering) return
         leftForApp = false
         store.clearReturnPending()
-        refreshApps()
+        // packageReceiver catches installs, removals and changes while the process is alive. This cheap
+        // check covers anything it missed, without re-reading every app's label on each return to Home.
+        if (packagesChangedSinceRead()) refreshApps()
         refreshWallpaper()
     }
 
@@ -192,8 +198,19 @@ class MainActivity : ComponentActivity() {
         cacheDir.listFiles().orEmpty().forEach { it.deleteRecursively() }
     }
 
+    /**
+     * True if any app was installed, updated or removed since the last call. Doesn't query the app list.
+     * Each call moves the mark forward, so call it just before reading the app list too.
+     */
+    private fun packagesChangedSinceRead(): Boolean {
+        val changes = packageManager.getChangedPackages(packageSequence) ?: return false
+        packageSequence = changes.sequenceNumber
+        return true
+    }
+
     private fun refreshApps() {
         if (home == null) return
+        packagesChangedSinceRead()
         lifecycleScope.launch {
             val pack = iconPacks.effective(settings.iconPack)
             val (installed, catalog) = withContext(Dispatchers.IO) { apps.installed() to iconPacks.catalog(pack) }
