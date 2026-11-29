@@ -15,7 +15,7 @@ android {
         targetSdk = 34
         // Increase versionCode for every distributed build.
         versionCode = 3
-        versionName = "0.1.0-beta.3"
+        versionName = "0.2.0-dev"
     }
     // Reads keystore.properties (not in the repo).
     // Every release must use the same key, or it won't install as an update.
