@@ -185,6 +185,18 @@ class MainActivity : ComponentActivity() {
         leftForApp = true
     }
 
+    /**
+     * While another app is in front, a smaller launcher is less likely to be killed, which saves a
+     * cold start when Home is pressed. The dock pictures and the wallpaper stay, because they're
+     * what shows first on return.
+     */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (recovering || level < TRIM_MEMORY_UI_HIDDEN) return
+        wallpapers.clearThumbnails()
+        images.keepOnly(home?.dock.orEmpty())
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!recovering && event.action == KeyEvent.ACTION_DOWN && event.keyCode in ARROW_KEYS) sounds.arrowPressed()
         return super.dispatchKeyEvent(event)

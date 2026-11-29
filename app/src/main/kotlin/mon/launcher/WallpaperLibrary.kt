@@ -127,6 +127,9 @@ class WallpaperLibrary(private val context: Context) {
     /** Only deletes files in the library folder. Returns true if the file is gone. */
     fun delete(file: File): Boolean = file.parentFile == folder && (file.delete() || !file.exists())
 
+    /** Drops the in-memory thumbnails. They come back quickly from the disk cache. */
+    fun clearThumbnails() = thumbs.evictAll()
+
     /** Cached on disk and in memory. */
     suspend fun thumbnail(file: File): ImageBitmap? = try {
         loadThumbnail(file)

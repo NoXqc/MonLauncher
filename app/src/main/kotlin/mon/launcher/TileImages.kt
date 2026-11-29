@@ -57,6 +57,16 @@ class TileImages(
     /** Lets tiles draw on their first frame. */
     fun peek(tile: Tile): TileArt? = cache.get(key(tile))
 
+    /**
+     * Drops every cached picture except [tiles]' (the dock, which shows first on return).
+     * The rest load again as the grid opens. Pictures still on screen stay in memory until they leave it.
+     */
+    fun keepOnly(tiles: List<Tile>) {
+        val kept = tiles.mapNotNull { tile -> key(tile).let { key -> cache.get(key)?.let { key to it } } }
+        cache.evictAll()
+        kept.forEach { (key, art) -> cache.put(key, art) }
+    }
+
     /** Call early, so opening the grid doesn't wait on disk reads. */
     suspend fun preload(tiles: List<Tile>) = tiles.forEach { get(it) }
 
