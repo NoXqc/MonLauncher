@@ -4,9 +4,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -264,9 +264,7 @@ fun HomeScreen(
                 .background(Color.Black)
                 .onSizeChanged { screen = it },
         ) {
-            Crossfade(wallpaper?.sharpImage, animationSpec = tween(600), label = "wallpaper") { sharp ->
-                sharp?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-            }
+            WallpaperLayer(wallpaper?.sharpImage)
 
             Clock(Modifier.align(Alignment.TopEnd).padding(top = 32.dp, end = 52.dp))
 
@@ -671,6 +669,32 @@ private fun Modifier.opensOn(key: Key, action: () -> Unit) = onPreviewKeyEvent {
     if (it.key != key) return@onPreviewKeyEvent false
     if (it.type == KeyEventType.KeyDown) action()
     true
+}
+
+/**
+ * The sharp wallpaper, crossfading when it changes: the old one fades out while the new one fades in.
+ * Unlike Compose's Crossfade, which keeps the previous value as its transition's start state until the
+ * next change, this lets go of the old image as soon as the fade ends.
+ */
+@Composable
+private fun WallpaperLayer(image: ImageBitmap?) {
+    var shown by remember { mutableStateOf(image) }
+    var leaving by remember { mutableStateOf<ImageBitmap?>(null) }
+    val fade = remember { Animatable(1f) }
+    LaunchedEffect(image) {
+        if (image === shown) return@LaunchedEffect
+        leaving = shown
+        shown = image
+        fade.snapTo(0f)
+        fade.animateTo(1f, tween(600))
+        leaving = null
+    }
+    leaving?.let {
+        Image(it, null, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - fade.value }, contentScale = ContentScale.Crop)
+    }
+    shown?.let {
+        Image(it, null, Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }, contentScale = ContentScale.Crop)
+    }
 }
 
 private fun Modifier.closeOnUp(index: Int, onClose: () -> Unit) = onPreviewKeyEvent {
