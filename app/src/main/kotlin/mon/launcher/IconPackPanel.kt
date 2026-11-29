@@ -7,17 +7,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
-fun IconPackPanel(iconPacks: IconPacks, current: String?, onPick: (String?) -> Unit, onDismiss: () -> Unit) {
-    val packs = remember { iconPacks.installed() }
-    val hasProjectivy = packs.any { it.packageName == IconPacks.PROJECTIVY_PACK }
+fun IconPackPanel(iconPacks: IconPacks, choice: String?, onPick: (String?) -> Unit, onDismiss: () -> Unit) {
+    // Both ask PackageManager, so they're looked up off the main thread. Null until loaded.
+    val loaded by produceState<Pair<List<IconPack>, String?>?>(null, choice) {
+        value = withContext(Dispatchers.IO) { iconPacks.installed() to iconPacks.effective(choice) }
+    }
+    val (packs, current) = loaded ?: (null to null)
+    val hasProjectivy = packs == null || packs.any { it.packageName == IconPacks.PROJECTIVY_PACK }
     GlassPanel("Icon pack", width = if (hasProjectivy) 440.dp else 680.dp, onDismiss = onDismiss) {
+        packs ?: return@GlassPanel
         val requesters = remember(packs) { List(packs.size + 1) { FocusRequester() } }
         val selected = packs.indexOfFirst { it.packageName == current } + 1 // index 0 is App icons
         LaunchedEffect(Unit) { awaitFocus { requesters[selected] } }

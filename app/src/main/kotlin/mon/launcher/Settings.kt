@@ -141,14 +141,14 @@ fun SettingsPanel(
         }
         PanelRow(remember { FocusRequester() }, onSelect = { showDiagnostics = true }) {
             BasicText("About & diagnostics", style = PanelText.row)
-            BasicText("${appVersionName(context)}  ›", style = PanelText.value)
+            BasicText("${BuildConfig.VERSION_NAME}  ›", style = PanelText.value)
         }
     }
     if (showDiagnostics) DiagnosticsPanel(onShowWelcome = onShowWelcome, onDismiss = { showDiagnostics = false })
     if (showIconPacks) {
         IconPackPanel(
             iconPacks = iconPacks,
-            current = iconPacks.effective(settings.iconPack),
+            choice = settings.iconPack,
             onPick = { pack -> onChange(settings.copy(iconPack = pack ?: "")) },
             onDismiss = { showIconPacks = false },
         )

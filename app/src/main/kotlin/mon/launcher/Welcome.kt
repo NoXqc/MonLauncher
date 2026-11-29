@@ -11,6 +11,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -18,6 +20,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class WelcomeStore(context: Context) {
     private val prefs = context.getSharedPreferences("welcome", Context.MODE_PRIVATE)
@@ -35,7 +39,8 @@ class WelcomeStore(context: Context) {
 @Composable
 fun WelcomePanel(onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val hasIconPack = remember { IconPacks(context).installed().isNotEmpty() }
+    // Looked up off the main thread. Assumed true until known, so the note doesn't flash up.
+    val hasIconPack by produceState(true) { value = withContext(Dispatchers.IO) { IconPacks(context).installed().isNotEmpty() } }
     GlassPanel("Welcome to MonLauncher", width = 500.dp, onDismiss = onDismiss) {
         val done = remember { FocusRequester() }
         LaunchedEffect(Unit) { awaitFocus { done } }

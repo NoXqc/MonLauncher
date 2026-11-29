@@ -18,11 +18,17 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import android.os.StrictMode
 
 class MonApp : Application() {
     override fun onCreate() {
         super.onCreate()
         CrashLog.install(this)
+        // Debug builds log disk and network access on the main thread (tag StrictMode), to find
+        // work that should move off it. Release builds don't.
+        if (BuildConfig.DEBUG) {
+            StrictMode.setThreadPolicy(StrictMode.ThreadPolicy.Builder().detectAll().penaltyLog().build())
+        }
     }
 }
 
@@ -72,7 +78,7 @@ object CrashLog {
         val now = System.currentTimeMillis()
         val trace = StringWriter().also { error.printStackTrace(PrintWriter(it)) }.toString()
         // Capture the log now: after a restart only the new process's log is readable.
-        val text = "Crash at ${stamp(now)} on thread \"${thread.name}\"\n${appVersion(context)}\n\n$trace\n" +
+        val text = "Crash at ${stamp(now)} on thread \"${thread.name}\"\n${appVersion()}\n\n$trace\n" +
             "--- Log before the crash ---\n${DiagnosticsReport.recentLog()}"
         val dir = dir(context).apply { mkdirs() }
         File(dir, "crash-$now.txt").writeText(text)
@@ -90,17 +96,12 @@ fun logProblem(what: String, error: Throwable? = null) {
     Log.w("MonLauncher", what, error)
 }
 
-fun appVersion(context: Context): String {
-    val info = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
-    return "MonLauncher ${info?.versionName ?: "?"} (${info?.longVersionCode ?: "?"})"
-}
-
-fun appVersionName(context: Context): String =
-    runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
+/** From the build itself, so it needs no PackageManager call. */
+fun appVersion(): String = "MonLauncher ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
 
 object DiagnosticsReport {
     fun build(context: Context): String = buildString {
-        appendLine(appVersion(context))
+        appendLine(appVersion())
         appendLine("Report made ${stamp(System.currentTimeMillis())}")
         appendLine()
         appendLine("Device: ${deviceName()} (${Build.DEVICE})")

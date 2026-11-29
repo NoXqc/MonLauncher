@@ -41,7 +41,7 @@ fun DiagnosticsPanel(onShowWelcome: () -> Unit, onDismiss: () -> Unit) {
     GlassPanel("About & diagnostics", width = 440.dp, onDismiss = onDismiss) {
         val first = remember { FocusRequester() }
         LaunchedEffect(Unit) { awaitFocus { first } }
-        InfoRow("Version", appVersionName(context))
+        InfoRow("Version", BuildConfig.VERSION_NAME)
         InfoRow("Device", deviceName())
         InfoRow("Android", Build.VERSION.RELEASE)
         InfoRow("Crash reports", if (crashCount == 0) "None" else "$crashCount")

@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
@@ -139,7 +140,7 @@ class WallpaperLibrary(private val context: Context) {
     private suspend fun loadThumbnail(file: File): ImageBitmap? {
         val key = wallpaperVersion(file)
         thumbs.get(key)?.let { return it }
-        return withContext(Dispatchers.IO) {
+        return withContext(THUMBNAIL_DECODER) {
             val cached = File(thumbDir, Integer.toHexString(key.hashCode()) + ".jpg")
             val bitmap = (if (cached.exists()) BitmapFactory.decodeFile(cached.path) else null)
                 ?: decodeSmall(file)?.also { small ->
@@ -208,6 +209,12 @@ class WallpaperLibrary(private val context: Context) {
     }
 
     private companion object {
+        /**
+         * Thumbnails decode two at a time. Plain IO allows 64 at once, so opening the wallpaper page
+         * with many photos decoded every visible one together: a burst of CPU and memory.
+         */
+        @OptIn(ExperimentalCoroutinesApi::class)
+        val THUMBNAIL_DECODER = Dispatchers.IO.limitedParallelism(2)
         val EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
         const val THUMB_WIDTH = 480
         const val MAX_BYTES = 60_000_000L
