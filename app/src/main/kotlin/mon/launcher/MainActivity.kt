@@ -109,6 +109,9 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+        // The theme's black window background shows until the first frame. After that the home screen
+        // covers the whole window, so filling it first would be wasted work on every frame.
+        window.setBackgroundDrawable(null)
 
         registerReceiver(packageReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)

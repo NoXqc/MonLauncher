@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
@@ -48,6 +49,8 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -155,6 +158,10 @@ fun HomeScreen(
     var showWallpapers by remember { mutableStateOf(false) }
     // Set when leaving the hidden page, so the grid can refocus the tile that opened it.
     var leftHidden by remember { mutableStateOf(false) }
+    // True once the grid's opaque backdrop has fully faded in. Checked together with the overlay
+    // itself, so the wallpaper is back on the very frame the grid starts to close.
+    var gridSettled by remember { mutableStateOf(false) }
+    val wallpaperCovered = gridSettled && overlay != Overlay.None && wallpaper != null
     val settingsFocus = remember { FocusRequester() }
     // Last focused dock app, used when moving Down from the settings button.
     var lastDockApp by remember { mutableStateOf<String?>(null) }
@@ -258,13 +265,9 @@ fun HomeScreen(
         LocalBringIntoViewSpec provides remember(scrollMargin) { MinimalScroll(scrollMargin) },
         LocalWallpaper provides wallpaper,
     ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Color.Black)
-                .onSizeChanged { screen = it },
-        ) {
-            WallpaperLayer(wallpaper?.sharpImage)
+        // No background here: WallpaperLayer fills black only where the wallpaper doesn't cover.
+        Box(Modifier.fillMaxSize().onSizeChanged { screen = it }) {
+            WallpaperLayer(wallpaper?.sharpImage, covered = wallpaperCovered)
 
             Clock(Modifier.align(Alignment.TopEnd).padding(top = 32.dp, end = 52.dp))
 
@@ -340,6 +343,9 @@ fun HomeScreen(
                     enter = EnterTransition.None,
                     exit = ExitTransition.None,
                 ) {
+                    val settled = transition.currentState == EnterExitState.Visible && !transition.isRunning
+                    LaunchedEffect(settled) { gridSettled = settled }
+                    DisposableEffect(Unit) { onDispose { gridSettled = false } }
                     // Keep the last page visible while the overlay fades out.
                     var page by remember { mutableStateOf(Overlay.Grid) }
                     if (overlay != Overlay.None) page = overlay
@@ -674,10 +680,10 @@ private fun Modifier.opensOn(key: Key, action: () -> Unit) = onPreviewKeyEvent {
 /**
  * The sharp wallpaper, crossfading when it changes: the old one fades out while the new one fades in.
  * Unlike Compose's Crossfade, which keeps the previous value as its transition's start state until the
- * next change, this lets go of the old image as soon as the fade ends.
+ * next change, this lets go of the old image as soon as the fade ends. Skips drawing while [covered].
  */
 @Composable
-private fun WallpaperLayer(image: ImageBitmap?) {
+private fun WallpaperLayer(image: ImageBitmap?, covered: Boolean) {
     var shown by remember { mutableStateOf(image) }
     var leaving by remember { mutableStateOf<ImageBitmap?>(null) }
     val fade = remember { Animatable(1f) }
@@ -689,6 +695,11 @@ private fun WallpaperLayer(image: ImageBitmap?) {
         fade.animateTo(1f, tween(600))
         leaving = null
     }
+    // Something opaque is on top: drawing the wallpaper would only be painted over.
+    if (covered) return
+    // The screen is black wherever the wallpaper doesn't cover it: with no wallpaper, and during a fade.
+    // Once a wallpaper is fully shown it covers everything, so there's nothing to fill.
+    Box(Modifier.fillMaxSize().drawBehind { if (shown == null || fade.value < 1f) drawRect(Color.Black) })
     leaving?.let {
         Image(it, null, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - fade.value }, contentScale = ContentScale.Crop)
     }
