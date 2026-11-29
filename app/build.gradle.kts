@@ -33,6 +33,9 @@ android {
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // -PprofileBuild keeps class and method names, for recording the baseline profile.
+            // See tools/perf/README.md. Never for builds that get distributed.
+            if (project.hasProperty("profileBuild")) proguardFiles("proguard-profile.pro")
             // Null without keystore.properties.
             // Debug builds still work. Release builds fail (see the end of this file).
             signingConfig = signingConfigs.findByName("release")

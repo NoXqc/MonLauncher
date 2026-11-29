@@ -25,7 +25,7 @@ function Get-Median($Values) {
     if ($v.Count -eq 0) { return $null }
     if ($v.Count % 2) { $v[[int][math]::Floor($v.Count / 2)] } else { ($v[$v.Count / 2 - 1] + $v[$v.Count / 2]) / 2 }
 }
-function Format-Mb($Kb) { if ($null -eq $Kb) { '—' } else { '{0:N1}' -f ($Kb / 1024) } }
+function Format-Mb($Kb) { if ($null -eq $Kb) { '-' } else { '{0:N1}' -f ($Kb / 1024) } }
 
 $md = @()
 $md += "# $Label"
@@ -53,7 +53,7 @@ foreach ($phase in @(
     $md += "| $($phase[1])$(if ($gone) { " ($gone runs: process gone)" }) | $($cells -join ' | ') |"
 }
 $md += ''
-$md += 'Device DMA-BUF is the whole device''s GPU buffer memory, where GPU-only bitmaps live; PSS leaves it out. Older result files don''t have it (—).'
+$md += 'Device DMA-BUF is the whole device''s GPU buffer memory, where GPU-only bitmaps live; PSS leaves it out. Older result files don''t have it (-).'
 $md += ''
 $md += "Wallpaper switches per run: $($all[0].wallpaper.switches). Icon pack switches per run: $($all[0].iconPack.switches). Memory accumulates through a run (the phases run in the order above)."
 $md += ''
