@@ -12,7 +12,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -84,12 +83,9 @@ private val graphiteBottom = Color(0xFF3E3E44).copy(alpha = 0.38f)
 /** [lit] goes from 0 (not focused) to 1 (focused). */
 fun Modifier.tileSurface(lit: Float, corner: Dp, rimBright: Float = 0.32f): Modifier = drawWithContent {
     val radius = CornerRadius(corner.toPx())
-    shadowOutside(
-        radius,
-        blur = (10.dp + 14.dp * lit).toPx(),
-        dropY = (3.dp + 7.dp * lit).toPx(),
-        alpha = 0.32f + 0.18f * lit,
-    )
+    // The resting and focused shadows, crossfaded. Each is rendered once, see [shadowOutside].
+    if (lit < 1f) shadowOutside(radius, blur = 10.dp.toPx(), dropY = 3.dp.toPx(), alpha = 0.32f * (1f - lit))
+    if (lit > 0f) shadowOutside(radius, blur = 24.dp.toPx(), dropY = 10.dp.toPx(), alpha = 0.50f * lit)
     drawRoundRect(Brush.verticalGradient(0f to graphiteTop, 1f to graphiteBottom), cornerRadius = radius)
     drawContent()
     if (lit > 0f) {
@@ -101,28 +97,62 @@ fun Modifier.tileSurface(lit: Float, corner: Dp, rimBright: Float = 0.32f): Modi
     }
 }
 
-// Shared so nothing is allocated per frame.
-// Safe because drawing only runs on the main thread and the canvas records copies.
-private val shadowCard = Path()
-private val shadowPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+// Shared so nothing is allocated per frame. Safe because drawing only runs on the main thread.
+private val shadowDrawPaint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
 
-/** Keyed by whole pixels, to keep the cache small while focus animates. */
-private val shadowBlurs = HashMap<Int, android.graphics.BlurMaskFilter>()
+/**
+ * Pre-rendered shadows. A blur computed while drawing runs on the CPU, and focus animations used to
+ * redo it on every frame for every tile. Few sizes exist (dock tile, grid tile, panel rows, button),
+ * so a small cache covers them: a grid tile's focused shadow is about 140 KB (one byte per pixel).
+ */
+private val shadowMasks = object : android.util.LruCache<ShadowKey, ShadowMask>(2 * 1024 * 1024) {
+    override fun sizeOf(key: ShadowKey, value: ShadowMask) = value.bitmap.allocationByteCount
+}
 
-/** Shadow clipped to outside the card, so it doesn't show through translucent tiles. */
-private fun DrawScope.shadowOutside(radius: CornerRadius, blur: Float, dropY: Float, alpha: Float) {
-    shadowCard.reset()
-    shadowCard.addRoundRect(RoundRect(0f, 0f, size.width, size.height, radius))
+private data class ShadowKey(val width: Int, val height: Int, val radius: Int, val blur: Int, val dropY: Int)
+
+/** An alpha-only image of the shadow, with the card's own area cut out. [margin] pixels on each side. */
+private class ShadowMask(val bitmap: android.graphics.Bitmap, val margin: Int)
+
+private fun renderShadow(key: ShadowKey): ShadowMask {
+    val margin = key.blur * 2 + key.dropY
+    val bitmap = android.graphics.Bitmap.createBitmap(
+        key.width + margin * 2,
+        key.height + margin * 2,
+        android.graphics.Bitmap.Config.ALPHA_8,
+    )
+    val canvas = android.graphics.Canvas(bitmap)
+    val m = margin.toFloat()
+    val r = key.radius.toFloat()
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     // BlurMaskFilter rejects a radius of 0.
-    val blurPx = blur.roundToInt().coerceAtLeast(1)
-    shadowPaint.color = android.graphics.Color.argb((alpha * 255).toInt(), 0, 0, 0)
-    shadowPaint.maskFilter = shadowBlurs.getOrPut(blurPx) {
-        android.graphics.BlurMaskFilter(blurPx.toFloat(), android.graphics.BlurMaskFilter.Blur.NORMAL)
+    paint.maskFilter = android.graphics.BlurMaskFilter(key.blur.coerceAtLeast(1).toFloat(), android.graphics.BlurMaskFilter.Blur.NORMAL)
+    canvas.drawRoundRect(m, m + key.dropY, m + key.width, m + key.height + key.dropY, r, r, paint)
+    // Cut the card out, so the shadow doesn't show through translucent tiles.
+    val clear = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
     }
-    clipPath(shadowCard, ClipOp.Difference) {
-        drawIntoCanvas {
-            it.nativeCanvas.drawRoundRect(0f, dropY, size.width, size.height + dropY, radius.x, radius.y, shadowPaint)
-        }
+    canvas.drawRoundRect(m, m, m + key.width, m + key.height, r, r, clear)
+    bitmap.prepareToDraw()
+    return ShadowMask(bitmap, margin)
+}
+
+/** A soft black shadow below the card, only outside it. Drawn from a cached image. */
+private fun DrawScope.shadowOutside(radius: CornerRadius, blur: Float, dropY: Float, alpha: Float) {
+    if (alpha <= 0f) return
+    val key = ShadowKey(
+        size.width.roundToInt(),
+        size.height.roundToInt(),
+        radius.x.roundToInt(),
+        blur.roundToInt(),
+        dropY.roundToInt(),
+    )
+    if (key.width <= 0 || key.height <= 0) return
+    val mask = shadowMasks.get(key) ?: renderShadow(key).also { shadowMasks.put(key, it) }
+    // An ALPHA_8 image is drawn in the paint's color: black at the given alpha.
+    shadowDrawPaint.alpha = (alpha * 255).roundToInt().coerceIn(0, 255)
+    drawIntoCanvas {
+        it.nativeCanvas.drawBitmap(mask.bitmap, -mask.margin.toFloat(), -mask.margin.toFloat(), shadowDrawPaint)
     }
 }
 
@@ -130,7 +160,8 @@ private fun DrawScope.shadowOutside(radius: CornerRadius, blur: Float, dropY: Fl
 fun Modifier.focusSurface(lit: Float, corner: Dp): Modifier = drawWithContent {
     if (lit > 0f) {
         val radius = CornerRadius(corner.toPx())
-        shadowOutside(radius, blur = (12.dp * lit).toPx(), dropY = (5.dp * lit).toPx(), alpha = 0.38f * lit)
+        // Fades in at full size, so it's rendered once. See [shadowOutside].
+        shadowOutside(radius, blur = 12.dp.toPx(), dropY = 5.dp.toPx(), alpha = 0.38f * lit)
         drawRoundRect(
             Brush.verticalGradient(0f to graphiteTop.copy(alpha = 0.75f * lit), 1f to graphiteBottom.copy(alpha = 0.75f * lit)),
             cornerRadius = radius,
@@ -150,7 +181,7 @@ fun Modifier.buttonGlass(backdrop: ImageBitmap?, screen: IntSize, lit: Float, co
     drawWithContent {
         val radius = CornerRadius(corner.toPx())
         if (lit > 0f) {
-            shadowOutside(radius, blur = (14.dp * lit).toPx(), dropY = (7.dp * lit).toPx(), alpha = 0.45f * lit)
+            shadowOutside(radius, blur = 14.dp.toPx(), dropY = 7.dp.toPx(), alpha = 0.45f * lit)
         }
         drawContent()
         if (lit > 0f) {
