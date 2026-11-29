@@ -47,6 +47,10 @@ android {
     androidResources { noCompress += "png" }
 }
 
+composeCompiler {
+    stabilityConfigurationFile = rootProject.layout.projectDirectory.file("compose-stability.conf")
+}
+
 dependencies {
     implementation(project(":core"))
     val bom = platform("androidx.compose:compose-bom:2024.12.01")

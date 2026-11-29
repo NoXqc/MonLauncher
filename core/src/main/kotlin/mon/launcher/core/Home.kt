@@ -65,14 +65,26 @@ class Home private constructor(
     private val installed: Map<String, InstalledApp>,
     val saved: SavedState,
     private val logos: LogoCatalog,
+    tiles: Tiles? = null,
 ) {
-    val dock: List<Tile> = saved.dock.map { tile(installed.getValue(it)) }
+    /** Depends only on the installed apps, dock, hidden set and logos, so it can be shared. */
+    private class Tiles(val dock: List<Tile>, val grid: List<Tile>, val hidden: List<Tile>)
 
-    private val alphabetical = installed.values.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
+    private val tiles: Tiles = tiles ?: run {
+        fun tile(app: InstalledApp) = Tile(app.packageName, app.label, logos.logoFor(app))
+        val alphabetical = installed.values.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
+        Tiles(
+            dock = saved.dock.map { tile(installed.getValue(it)) },
+            grid = alphabetical.filter { it.packageName !in saved.hidden }.map(::tile),
+            hidden = alphabetical.filter { it.packageName in saved.hidden }.map(::tile),
+        )
+    }
 
-    val grid: List<Tile> = alphabetical.filter { it.packageName !in saved.hidden }.map(::tile)
+    val dock: List<Tile> get() = tiles.dock
 
-    val hiddenApps: List<Tile> = alphabetical.filter { it.packageName in saved.hidden }.map(::tile)
+    val grid: List<Tile> get() = tiles.grid
+
+    val hiddenApps: List<Tile> get() = tiles.hidden
 
     val showHiddenEntry: Boolean get() = hiddenApps.isNotEmpty()
 
@@ -96,9 +108,13 @@ class Home private constructor(
             } ?: homeFocus
         }
 
+    /**
+     * Remembers what was opened, for focus later. The tiles don't change, so the same lists are kept:
+     * the UI sees identical lists and doesn't redraw them while the app is starting.
+     */
     fun launched(packageName: String, place: Place): Home {
         val opened = saved.copy(lastOpened = packageName, lastOpenedFrom = place)
-        return Home(installed, if (place == Place.Dock) opened.copy(lastLaunched = packageName) else opened, logos)
+        return Home(installed, if (place == Place.Dock) opened.copy(lastLaunched = packageName) else opened, logos, tiles)
     }
 
     /** In display order. */
@@ -154,8 +170,6 @@ class Home private constructor(
 
     private fun with(dock: List<String> = saved.dock, hidden: Set<String> = saved.hidden) =
         Home(installed, saved.copy(dock = dock, hidden = hidden), logos)
-
-    private fun tile(app: InstalledApp) = Tile(app.packageName, app.label, logos.logoFor(app))
 
     companion object {
         const val FIRST_RUN_DOCK_SIZE = 6

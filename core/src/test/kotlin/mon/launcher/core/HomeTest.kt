@@ -2,6 +2,7 @@ package mon.launcher.core
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 
 class HomeTest {
     private val manage = listOf(Action.AppInfo, Action.Uninstall)
@@ -207,6 +208,25 @@ class HomeTest {
         val home = homeWithDock("a", "b", "c").launched("b", Place.Dock).launched("vlc", Place.Grid)
 
         assertEquals(Focus.Dock("b"), home.homeFocus)
+    }
+
+    @Test
+    fun `launching an app keeps the same tile lists, so the UI has nothing to redraw`() {
+        val home = homeWithDock("a", "b")
+        val launched = home.launched("b", Place.Dock).launched("vlc", Place.Grid)
+
+        assertSame(home.dock, launched.dock)
+        assertSame(home.grid, launched.grid)
+        assertSame(home.hiddenApps, launched.hiddenApps)
+    }
+
+    @Test
+    fun `changing the dock after a launch still rebuilds the tiles`() {
+        val launched = homeWithDock("a", "b").launched("b", Place.Dock)
+        val changed = launched.perform(Action.RemoveFromDock, "a", Place.Dock).home
+
+        assertEquals(listOf("b"), changed.dock.map { it.packageName })
+        assertEquals(Focus.Dock("b"), changed.homeFocus)
     }
 
     @Test
