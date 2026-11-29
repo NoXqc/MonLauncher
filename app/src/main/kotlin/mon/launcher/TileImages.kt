@@ -4,7 +4,11 @@ import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import mon.launcher.core.Logo
 import mon.launcher.core.PixelSize
@@ -33,7 +37,12 @@ class TileArtSizes(density: Float) {
  * With an icon pack: pack image, else icon foreground, else TV banner, else full icon.
  * Without a pack: TV banner, else full icon.
  */
-class TileImages(private val apps: AppSource, private val iconPacks: IconPacks, private val sizes: TileArtSizes) {
+class TileImages(
+    private val apps: AppSource,
+    private val iconPacks: IconPacks,
+    private val sizes: TileArtSizes,
+    private val scope: CoroutineScope,
+) {
     /** Limited by memory, not count: banners and logos differ a lot in size. */
     private val cache = object : LruCache<String, TileArt>(CACHE_KB) {
         override fun sizeOf(key: String, value: TileArt) = value.image.asAndroidBitmap().allocationByteCount / 1024
@@ -51,9 +60,26 @@ class TileImages(private val apps: AppSource, private val iconPacks: IconPacks, 
     /** Call early, so opening the grid doesn't wait on disk reads. */
     suspend fun preload(tiles: List<Tile>) = tiles.forEach { get(it) }
 
+    /**
+     * Loads that have started but not finished, so a tile asked for twice (by [preload] and by the tile
+     * itself, at cold start) is loaded once. Only touched on the main thread, like every caller of [get].
+     */
+    private val inFlight = HashMap<String, Deferred<TileArt?>>()
+
     suspend fun get(tile: Tile): TileArt? {
         val key = key(tile)
         cache.get(key)?.let { return it }
+        inFlight[key]?.let { return it.await() }
+        // Runs in the activity's scope, so a tile that leaves the screen doesn't cancel a load
+        // another caller is waiting for.
+        val load = scope.async(start = CoroutineStart.LAZY) { load(tile, key) }
+        inFlight[key] = load
+        load.invokeOnCompletion { if (inFlight[key] === load) inFlight.remove(key) }
+        return load.await()
+    }
+
+    private suspend fun load(tile: Tile, key: String): TileArt? {
+        val pack = pack
         val art = withContext(Dispatchers.IO) {
             runCatching {
                 val logo = (tile.logo as? Logo.Asset)?.let { asset -> pack?.let { iconPacks.load(it, asset.name, sizes.onCard) } }

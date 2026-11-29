@@ -71,7 +71,7 @@ class MainActivity : ComponentActivity() {
         apps = AppSource(this)
         store = StateStore(this)
         iconPacks = IconPacks(this)
-        images = TileImages(apps, iconPacks, TileArtSizes(resources.displayMetrics.density))
+        images = TileImages(apps, iconPacks, TileArtSizes(resources.displayMetrics.density), lifecycleScope)
         sounds = Sounds(this)
         settingsStore = SettingsStore(this)
         wallpapers = WallpaperLibrary(this)
@@ -135,7 +135,11 @@ class MainActivity : ComponentActivity() {
             val crashedSinceLaunch = CrashLog.lastCrashAt(this@MainActivity) > store.openedAt()
             val resume = store.openedSinceBoot() && store.returnPending() && !crashedSinceLaunch
             focusRequest = FocusRequest(if (resume) started.returnFocus else started.homeFocus)
-            images.preload(started.dock + started.grid + started.hiddenApps)
+            // The dock, then the whole grid, so the first scroll through the grid doesn't load pictures
+            // while it moves. Hidden apps load when their page opens. The dock is asked for again at the
+            // end: those are cache hits, which mark the dock pictures as most recent, so with many apps the
+            // cache drops grid pictures first.
+            images.preload(started.dock + started.grid + started.dock)
         }
     }
 
