@@ -24,6 +24,14 @@ class WallpaperImages(val sharp: Bitmap, val glass: Bitmap, val heavy: Bitmap, v
     val heavyImage: ImageBitmap = heavy.asImageBitmap()
 }
 
+/**
+ * A copy kept only on the GPU, for pictures that are only ever drawn. A normal bitmap that gets drawn
+ * exists twice, in app memory and as a GPU texture. Can't be read back (getPixels, compress), so only
+ * for finished pictures. Returns this bitmap if the copy can't be made.
+ */
+internal fun Bitmap.drawOnly(): Bitmap =
+    if (config == Bitmap.Config.HARDWARE) this else copy(Bitmap.Config.HARDWARE, false) ?: this
+
 /** Changes when the file is replaced or edited. */
 fun wallpaperVersion(file: File) = "${file.path}:${file.lastModified()}:${file.length()}"
 
@@ -88,19 +96,23 @@ object Wallpaper {
     }
 
     private class Processed(val sharp: Bitmap, val glassSmall: Bitmap, val heavySmall: Bitmap) {
+        // The heavy blur stays a normal bitmap: the upload page compresses it, and it's tiny.
         fun toImages(version: String) = WallpaperImages(
-            sharp = sharp,
-            glass = glassSmall,
+            sharp = sharp.drawOnly(),
+            glass = glassSmall.drawOnly(),
             heavy = heavySmall,
             version = version,
         )
     }
 
+    /** Decodes straight to a GPU-only bitmap, see [drawOnly]. */
+    private val drawOnlyDecode get() = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.HARDWARE }
+
     private fun readCache(dir: File, stamp: String, version: String): WallpaperImages? = runCatching {
         if (File(dir, "stamp").readText() != stamp) return null
         Processed(
-            sharp = BitmapFactory.decodeFile(File(dir, "sharp.jpg").path) ?: return null,
-            glassSmall = BitmapFactory.decodeFile(File(dir, "glass.png").path) ?: return null,
+            sharp = BitmapFactory.decodeFile(File(dir, "sharp.jpg").path, drawOnlyDecode) ?: return null,
+            glassSmall = BitmapFactory.decodeFile(File(dir, "glass.png").path, drawOnlyDecode) ?: return null,
             heavySmall = BitmapFactory.decodeFile(File(dir, "heavy.png").path) ?: return null,
         ).toImages(version)
     }.getOrNull()

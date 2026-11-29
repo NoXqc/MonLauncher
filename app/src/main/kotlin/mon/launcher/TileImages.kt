@@ -93,8 +93,8 @@ class TileImages(
         val art = withContext(Dispatchers.IO) {
             runCatching {
                 val logo = (tile.logo as? Logo.Asset)?.let { asset -> pack?.let { iconPacks.load(it, asset.name, sizes.onCard) } }
-                fun onCard(bitmap: android.graphics.Bitmap?) = bitmap?.let { TileArt(it.asImageBitmap(), fill = false) }
-                fun banner() = apps.banner(tile.packageName, sizes.fill)?.let { TileArt(it.asImageBitmap(), fill = true) }
+                fun onCard(bitmap: android.graphics.Bitmap?) = bitmap?.let { TileArt(it.drawOnly().asImageBitmap(), fill = false) }
+                fun banner() = apps.banner(tile.packageName, sizes.fill)?.let { TileArt(it.drawOnly().asImageBitmap(), fill = true) }
                 if (pack != null) {
                     onCard(logo) ?: onCard(apps.iconArtwork(tile.packageName, sizes.onCard, transparentOnly = true)) ?: banner()
                         ?: onCard(apps.iconArtwork(tile.packageName, sizes.onCard))

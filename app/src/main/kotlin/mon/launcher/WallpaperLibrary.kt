@@ -154,7 +154,7 @@ class WallpaperLibrary(private val context: Context) {
                         cached.outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 88, it) }
                     }
                 }
-            bitmap?.asImageBitmap()?.also { it.prepareToDraw(); thumbs.put(key, it) }
+            bitmap?.drawOnly()?.asImageBitmap()?.also { it.prepareToDraw(); thumbs.put(key, it) }
         }
     }
 
