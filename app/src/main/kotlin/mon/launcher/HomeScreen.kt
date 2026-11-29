@@ -65,7 +65,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -265,8 +264,8 @@ fun HomeScreen(
                 .background(Color.Black)
                 .onSizeChanged { screen = it },
         ) {
-            Crossfade(wallpaper?.sharp, animationSpec = tween(600), label = "wallpaper") { sharp ->
-                sharp?.let { Image(it.asImage(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+            Crossfade(wallpaper?.sharpImage, animationSpec = tween(600), label = "wallpaper") { sharp ->
+                sharp?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
             }
 
             Clock(Modifier.align(Alignment.TopEnd).padding(top = 32.dp, end = 52.dp))
@@ -280,7 +279,7 @@ fun HomeScreen(
                 exit = HomeMotion.chromeOut,
             ) {
                 SettingsButton(
-                    backdrop = wallpaper?.glass?.asImage(),
+                    backdrop = wallpaper?.glassImage,
                     screen = screen,
                     requester = settingsFocus,
                     onClick = { showSettings = true },
@@ -325,7 +324,7 @@ fun HomeScreen(
                             sounds?.clicked()
                             moving = null
                         },
-                        backdrop = wallpaper?.glass?.asImage(),
+                        backdrop = wallpaper?.glassImage,
                         screen = screen,
                         state = dockState,
                         images = images,
@@ -351,7 +350,7 @@ fun HomeScreen(
                         grid = home.grid,
                         hidden = home.hiddenApps,
                         secretIndex = if (home.showHiddenEntry) secretIndex(home.grid) else null,
-                        backdrop = wallpaper?.heavy?.asImage(),
+                        backdrop = wallpaper?.heavyImage,
                         gridState = gridState,
                         hiddenState = hiddenState,
                         images = images,
@@ -389,7 +388,7 @@ fun HomeScreen(
                     library = wallpapers,
                     // The version string starts with the file path.
                     current = wallpaper?.version?.substringBefore(':')?.let { File(it).name },
-                    backdrop = wallpaper?.heavy?.asImage(),
+                    backdrop = wallpaper?.heavyImage,
                     onPick = onPickWallpaper,
                     onChanged = onWallpapersChanged,
                     onDismiss = { showWallpapers = false },
@@ -683,9 +682,6 @@ private fun Modifier.closeOnUp(index: Int, onClose: () -> Unit) = onPreviewKeyEv
     }
 }
 
-private val imageCache = java.util.WeakHashMap<android.graphics.Bitmap, ImageBitmap>()
-
-fun android.graphics.Bitmap.asImage(): ImageBitmap = imageCache.getOrPut(this) { asImageBitmap() }
 
 /** Shows an arrow for each direction the app can still move. */
 @Composable

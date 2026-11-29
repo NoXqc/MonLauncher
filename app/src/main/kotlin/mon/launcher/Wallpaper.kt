@@ -2,14 +2,23 @@ package mon.launcher
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import java.io.File
 
 /**
  * [sharp] is 1920x1080.
  * [glass] is a light blur, for the dock and settings button.
  * [heavy] is a strong blur, for the grid, panels and upload page.
+ *
+ * The [ImageBitmap] wrappers are made once and live exactly as long as this object, so Compose sees the
+ * same image on every frame and the bitmaps are freed together when the wallpaper is replaced.
  */
-class WallpaperImages(val sharp: Bitmap, val glass: Bitmap, val heavy: Bitmap, val version: String)
+class WallpaperImages(val sharp: Bitmap, val glass: Bitmap, val heavy: Bitmap, val version: String) {
+    val sharpImage: ImageBitmap = sharp.asImageBitmap()
+    val glassImage: ImageBitmap = glass.asImageBitmap()
+    val heavyImage: ImageBitmap = heavy.asImageBitmap()
+}
 
 /** Changes when the file is replaced or edited. */
 fun wallpaperVersion(file: File) = "${file.path}:${file.lastModified()}:${file.length()}"

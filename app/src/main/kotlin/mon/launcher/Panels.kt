@@ -92,7 +92,7 @@ fun GlassPanel(
         var screen by remember { mutableStateOf(IntSize.Zero) }
         val appear = remember { Animatable(0f) }
         LaunchedEffect(Unit) { appear.animateTo(1f, tween(220, easing = FastOutSlowInEasing)) }
-        val backdrop = LocalWallpaper.current?.heavy?.asImage()
+        val backdrop = LocalWallpaper.current?.heavyImage
 
         Box(
             Modifier
