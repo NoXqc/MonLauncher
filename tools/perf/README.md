@@ -20,8 +20,10 @@ times, so builds can be compared. Results go to `local/perf/` (gitignored) as JS
 Quicker checks:
 
 - `-FramesOnly 4` runs just the dock + grid sequence. The first run after an install or restart is a warm-up.
-- `-CompileFirst` compiles the app fully before measuring. A fresh install isn't compiled yet and runs slower until
-  Android does it in the background, so use it whenever builds installed at different times are compared.
+- `-CompileFirst` compiles the app before measuring. A fresh install isn't compiled yet and runs slower until
+  Android does it in the background, so use it whenever builds installed at different times are compared. It asks
+  for `speed`, but Android 14 (the onn 4K Plus) compiles to `speed-profile`, like its own background job; each
+  result records the state that was measured.
 - `-WallpaperLeakCheck 3` reads memory after every 6 wallpaper switches, to see whether memory keeps climbing.
 
 Reading the memory numbers:

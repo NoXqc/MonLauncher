@@ -32,9 +32,10 @@ param(
     [int]$WallpaperLeakCheck = 0,
     # Quick frame-timing check instead of the full scenario: the dock + grid sequence, this many times.
     [int]$FramesOnly = 0,
-    # Compiles the app fully (cmd package compile -m speed) before measuring. A fresh install isn't
-    # compiled yet and runs slower until Android does it in the background, so use this when comparing
-    # builds installed at different times.
+    # Compiles the app (cmd package compile -m speed) before measuring. A fresh install isn't compiled yet
+    # and runs slower until Android does it in the background, so use this when comparing builds
+    # installed at different times. Android 14 compiles to speed-profile even when asked for speed: the
+    # state each result records ("compiled") is what was measured.
     [switch]$CompileFirst
 )
 
