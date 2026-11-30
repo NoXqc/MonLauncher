@@ -99,7 +99,7 @@ fun DiagnosticsSharePanel(onDismiss: () -> Unit) {
     var started by remember { mutableStateOf(true) }
     DisposableEffect(server) {
         started = server.start()
-        address = server.address
+        address = server.address(context)
         onDispose { server.stop() }
     }
     LaunchedEffect(Unit) {

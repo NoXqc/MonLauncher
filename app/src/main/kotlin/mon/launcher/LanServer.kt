@@ -1,5 +1,9 @@
 package mon.launcher
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import java.io.BufferedInputStream
 import java.io.InputStream
 import java.io.OutputStream
@@ -41,8 +45,9 @@ class LanServer(
     /** Open connections, so [stop] can end them. */
     private val clients = ConcurrentHashMap.newKeySet<Socket>()
 
-    val address: String?
-        get() = if (socket == null) null else lanAddress()?.let { "http://$it:$PORT" }
+    /** The page's address on the TV's Wi-Fi or Ethernet network, or null if the server isn't running. */
+    fun address(context: Context): String? =
+        if (socket == null) null else (connectedAddress(context) ?: scannedAddress())?.let { "http://$it:$PORT" }
 
     /** Returns false if the port can't be opened, e.g. another app uses it. */
     fun start(): Boolean {
@@ -137,9 +142,32 @@ class LanServer(
         }
     }
 
-    private fun lanAddress(): String? = runCatching {
+    /**
+     * The IPv4 address of the Wi-Fi or Ethernet network Android is connected to. Boxes can have other
+     * interfaces with LAN-looking addresses (Wi-Fi Direct for casting, a setup hotspot, a VPN) that a phone
+     * on the same Wi-Fi can't reach.
+     */
+    @Suppress("DEPRECATION") // allNetworks: there's no replacement that doesn't need a callback.
+    private fun connectedAddress(context: Context): String? = runCatching {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return null
+        val local = { network: Network ->
+            cm.getNetworkCapabilities(network)?.let {
+                it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || it.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+            } == true
+        }
+        val networks = listOfNotNull(cm.activeNetwork) + cm.allNetworks
+        networks.filter(local).firstNotNullOfOrNull { network ->
+            cm.getLinkProperties(network)?.linkAddresses
+                ?.map { it.address }
+                ?.firstOrNull { it is Inet4Address && !it.isLoopbackAddress && !it.isLinkLocalAddress }
+                ?.hostAddress
+        }
+    }.getOrNull()
+
+    /** Fallback when Android doesn't report a Wi-Fi or Ethernet network. */
+    private fun scannedAddress(): String? = runCatching {
         NetworkInterface.getNetworkInterfaces().toList()
-            .filter { it.isUp && !it.isLoopback }
+            .filter { it.isUp && !it.isLoopback && !it.name.startsWith("p2p") }
             .sortedBy { if (it.name.startsWith("wlan") || it.name.startsWith("eth")) 0 else 1 }
             .flatMap { it.inetAddresses.toList() }
             .firstOrNull { it is Inet4Address && !it.isLoopbackAddress }

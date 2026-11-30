@@ -296,6 +296,7 @@ private fun UploadPanel(
     onDismiss: () -> Unit,
 ) {
     val wallpaper = LocalWallpaper.current
+    val context = LocalContext.current
     val server = remember {
         UploadServer(
             library,
@@ -308,7 +309,7 @@ private fun UploadPanel(
     var started by remember { mutableStateOf(true) }
     DisposableEffect(server) {
         started = server.start()
-        address = server.address
+        address = server.address(context)
         onDispose { server.stop() }
     }
     LaunchedEffect(Unit) {

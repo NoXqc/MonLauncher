@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- For the local web pages: wallpaper upload and diagnostics. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Finds the TV's address on its Wi-Fi or Ethernet network for those pages. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 

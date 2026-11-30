@@ -1,5 +1,6 @@
 package mon.launcher
 
+import android.content.Context
 import java.io.File
 import java.io.InputStream
 import java.net.URLDecoder
@@ -22,7 +23,7 @@ class UploadServer(
         }
     }
 
-    val address: String? get() = server.address
+    fun address(context: Context): String? = server.address(context)
 
     fun start() = server.start()
 
