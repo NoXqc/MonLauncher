@@ -54,7 +54,11 @@ function Get-SystemDmabufKb {
 }
 
 function Get-Memory {
-    $out = Invoke-TvShell "dumpsys meminfo $Launcher"
+    # Ask by pid: on some devices (seen on an Android 11 emulator) asking by name prints only the
+    # system-wide summary.
+    $procId = ((Invoke-TvShell "pidof $Launcher") -join ' ').Trim().Split(' ')[0]
+    if (-not $procId) { return [ordered]@{ alive = $false } }
+    $out = Invoke-TvShell "dumpsys meminfo $procId"
     $text = $out -join "`n"
     if ($text -match 'No process found') { return [ordered]@{ alive = $false } }
     $get = { param($name) if ($text -match "(?m)^\s*${name}:\s+(\d+)") { [int]$Matches[1] } else { $null } }
