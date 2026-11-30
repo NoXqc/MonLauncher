@@ -50,8 +50,8 @@ private val tileShape = RoundedCornerShape(TILE_CORNER)
 /** Focus within this time of a tile appearing snaps instead of animating. */
 private const val INITIAL_FOCUS_MS = 600L
 
-/** How much a focused tile grows (6%). */
-const val FOCUS_GROWTH = 0.06f
+/** How much a focused tile grows (10%). */
+const val FOCUS_GROWTH = 0.10f
 
 /** Logos (art that isn't a full banner) sit inside this much padding on each side, as a fraction of the tile. */
 const val ART_PAD_X = 0.15f
