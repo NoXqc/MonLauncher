@@ -115,6 +115,9 @@ private object HomeMotion {
 
 /** Padding that keeps a tile's shadow from being clipped while it fades. */
 private val SHADOW_ROOM = 32.dp
+/** Inset of the settings button and the clock from the screen corners. No less than SHADOW_ROOM. */
+private val CORNER_TOP = 44.dp
+private val CORNER_SIDE = 52.dp
 
 private enum class Overlay {
     None, Grid, Hidden;
@@ -270,13 +273,17 @@ fun HomeScreen(
         Box(Modifier.fillMaxSize().onSizeChanged { screen = it }) {
             WallpaperLayer(wallpaper?.sharpImage, covered = wallpaperCovered)
 
-            Clock(Modifier.align(Alignment.TopEnd).padding(top = 32.dp, end = 52.dp))
+            Clock(
+                Modifier.align(Alignment.TopEnd)
+                    // Inter's line height puts space above the digits; this lines their tops up with the button.
+                    .padding(top = CORNER_TOP - 10.dp, end = CORNER_SIDE),
+            )
 
             AnimatedVisibility(
                 visible = home != null && overlay == Overlay.None,
                 // Offset by SHADOW_ROOM and padded back so the fade layer has room for the shadow.
                 modifier = Modifier.align(Alignment.TopStart)
-                    .padding(top = 44.dp - SHADOW_ROOM, start = 52.dp - SHADOW_ROOM),
+                    .padding(top = CORNER_TOP - SHADOW_ROOM, start = CORNER_SIDE - SHADOW_ROOM),
                 enter = HomeMotion.chromeIn,
                 exit = HomeMotion.chromeOut,
             ) {

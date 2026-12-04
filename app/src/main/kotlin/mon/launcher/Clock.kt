@@ -47,29 +47,31 @@ fun Clock(modifier: Modifier = Modifier) {
             SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "EEEEMMMMd"), locale),
         )
     }
-    val shadow = Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 2f), 16f)
+    val shadow = Shadow(Color.Black.copy(alpha = 0.4f), Offset(0f, 1.5f), 12f)
+    // Time on top, date underneath, both right-aligned. The time's top lines up with the settings button.
     Column(modifier, horizontalAlignment = Alignment.End) {
-        Row(verticalAlignment = Alignment.Bottom) {
+        Row {
             BasicText(
                 formats.first.format(now),
+                Modifier.alignByBaseline(),
                 style = TextStyle(
                     color = Color.White,
-                    fontFamily = InterDisplay,
-                    fontWeight = FontWeight.Light,
-                    fontSize = 66.sp,
-                    letterSpacing = (-1.5).sp,
+                    fontFamily = Inter,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 46.sp,
+                    letterSpacing = (-0.8).sp,
                     shadow = shadow,
                 ),
             )
             formats.second?.let { amPm ->
                 BasicText(
                     amPm.format(now),
-                    Modifier.padding(start = 6.dp, bottom = 13.dp),
+                    Modifier.alignByBaseline().padding(start = 6.dp),
                     style = TextStyle(
                         color = Color.White.copy(alpha = 0.85f),
                         fontFamily = Inter,
                         fontWeight = FontWeight.Medium,
-                        fontSize = 17.sp,
+                        fontSize = 18.sp,
                         shadow = shadow,
                     ),
                 )
@@ -77,12 +79,13 @@ fun Clock(modifier: Modifier = Modifier) {
         }
         BasicText(
             formats.third.format(now),
+            Modifier.padding(top = 2.dp),
             style = TextStyle(
-                color = Color.White.copy(alpha = 0.9f),
+                color = Color.White.copy(alpha = 0.8f),
                 fontFamily = Inter,
                 fontWeight = FontWeight.Medium,
-                fontSize = 17.sp,
-                letterSpacing = 0.2.sp,
+                fontSize = 20.sp,
+                letterSpacing = 0.1.sp,
                 shadow = shadow,
             ),
         )
