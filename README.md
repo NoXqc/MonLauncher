@@ -3,6 +3,7 @@
 [![Release](https://img.shields.io/github/v/release/monfbull/MonLauncher?include_prereleases&label=release)](https://github.com/monfbull/MonLauncher/releases)
 [![Android 11+](https://img.shields.io/badge/Android%20TV-11%2B-3DDC84?logo=android&logoColor=white)](#compatibility)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+[![Downloads](https://img.shields.io/github/downloads/monfbull/MonLauncher/total?label=downloads)](https://github.com/monfbull/MonLauncher/releases)
 
 **A clean home screen for Android TV and Google TV.**
 
