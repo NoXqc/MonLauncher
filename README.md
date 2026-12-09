@@ -47,7 +47,7 @@ Requires Android 11 or newer.
 | Chromecast with Google TV (4K and HD) | Should work | Android 12 or 14, depending on updates |
 | Onn 4K Pro | Should work | |
 | NVIDIA Shield TV | Should work | Android 11. Tested on the Android 11 Android TV emulator, not yet on a real Shield |
-| Other Android TV and Google TV devices, including TVs | Should work | Android 11 or newer |
+| Other Android TV and Google TV devices, including TVs | Should work | Android 11 or newer, confirmed on TCL Google TV |
 | Fire TV (Fire OS) | Not supported | Installs on Fire OS 8, but Amazon blocks third-party home screens |
 | Fire TV (Vega OS), such as Fire TV Stick 4K Select | Not supported | Not Android, can't run Android apps |
 | Any device on Android 10 or earlier | Not supported | Won't install |
