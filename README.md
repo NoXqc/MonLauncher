@@ -25,7 +25,7 @@ Early beta.
 - Weather under the clock, for a city you pick
 - Updates from inside the app: Settings shows when a new version is out, and installs it
 - Custom wallpapers: pick one from Download, or send one from your phone or computer by scanning a QR code
-- Live wallpapers: a video (MP4, WebM or MKV) loops behind the home screen, muted. 1080p H.264 MP4 plays smoothly on every TV
+- Live wallpapers: a video (MP4, WebM or MKV) loops behind the home screen, muted. 1080p H.264 MP4 plays smoothly on every TV; videos bigger than 3840 x 2160 are refused (they can make the TV go black for a moment when Home comes back)
 - Home button service: the remote's Home button opens MonLauncher, also on Google TV, whose own home screen keeps the button otherwise
 - Icon pack support
 - Navigation sounds, with on/off and volume settings

@@ -174,7 +174,7 @@ class UploadServer(
     </div>
 
     <div class="status" id="status">
-      <div class="note">It's saved to the TV's wallpapers. This page closes on the TV once it arrives. For videos, 1080p H.264 MP4 plays smoothly on every TV.</div>
+      <div class="note">It's saved to the TV's wallpapers. This page closes on the TV once it arrives. For videos, 1080p H.264 MP4 plays smoothly on every TV. Up to 3840 x 2160 (4K).</div>
     </div>
   </main>
 

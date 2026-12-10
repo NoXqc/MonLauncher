@@ -4,6 +4,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -15,7 +17,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
+import mon.launcher.core.MAX_WALLPAPER_VIDEO
 import mon.launcher.core.PixelSize
+import mon.launcher.core.isTooBigForWallpaper
+import mon.launcher.core.shownVideoSize
 import java.io.File
 import java.io.InputStream
 
@@ -110,6 +115,16 @@ class WallpaperLibrary(private val context: Context) {
             }
             if (if (video) !isVideo(target) else !isImage(target)) {
                 throw IllegalArgumentException(if (video) "Not a video the TV can play" else "Not an image the TV can read")
+            }
+            if (video) {
+                val size = videoSize(target)
+                if (size != null && isTooBigForWallpaper(size)) {
+                    throw IllegalArgumentException(
+                        "This video is ${size.width} x ${size.height}. Make it ${MAX_WALLPAPER_VIDEO.width} x " +
+                            "${MAX_WALLPAPER_VIDEO.height} or smaller: bigger videos can make the TV go black for a few seconds " +
+                            "when you come back to Home.",
+                    )
+                }
             }
             return target
         } catch (e: Exception) {
@@ -212,6 +227,28 @@ class WallpaperLibrary(private val context: Context) {
 
     /** Has a picture Android can decode a frame from. Says nothing about smooth playback. */
     private fun isVideo(file: File): Boolean = videoStill(file, PixelSize(64, 36)) != null
+
+    /** The size the video track shows at (crop applied), or null if the file doesn't say. */
+    private fun videoSize(file: File): PixelSize? {
+        val extractor = MediaExtractor()
+        return try {
+            extractor.setDataSource(file.path)
+            (0 until extractor.trackCount).asSequence()
+                .map { extractor.getTrackFormat(it) }
+                .firstOrNull { it.getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true }
+                ?.let { format ->
+                    fun int(key: String) = if (format.containsKey(key)) format.getInteger(key) else null
+                    val width = int(MediaFormat.KEY_WIDTH) ?: return@let null
+                    val height = int(MediaFormat.KEY_HEIGHT) ?: return@let null
+                    shownVideoSize(width, height, int("crop-left"), int("crop-top"), int("crop-right"), int("crop-bottom"))
+                }
+        } catch (e: Exception) {
+            logProblem("Couldn't read the size of ${file.name}", e)
+            null
+        } finally {
+            extractor.release()
+        }
+    }
 
     private fun safeName(name: String): String {
         val base = name.substringAfterLast('/').substringAfterLast('\\')
