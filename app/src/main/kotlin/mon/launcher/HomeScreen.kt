@@ -52,6 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -350,7 +351,7 @@ fun HomeScreen(
     ) {
         // No background here: WallpaperLayer fills black only where the wallpaper doesn't cover.
         Box(Modifier.fillMaxSize().onSizeChanged { screen = it }) {
-            WallpaperLayer(wallpaper?.sharpImage, covered = wallpaperCovered)
+            WallpaperLayer(wallpaper?.sharpImage, wallpaper?.video, covered = wallpaperCovered)
 
             Clock(
                 weather = weather,
@@ -861,7 +862,7 @@ private fun Modifier.opensOn(key: Key, action: () -> Unit) = onPreviewKeyEvent {
  * next change, this lets go of the old image as soon as the fade ends. Skips drawing while [covered].
  */
 @Composable
-private fun WallpaperLayer(image: ImageBitmap?, covered: Boolean) {
+private fun WallpaperLayer(image: ImageBitmap?, video: File?, covered: Boolean) {
     var shown by remember { mutableStateOf(image) }
     var leaving by remember { mutableStateOf<ImageBitmap?>(null) }
     val fade = remember { Animatable(1f) }
@@ -874,16 +875,20 @@ private fun WallpaperLayer(image: ImageBitmap?, covered: Boolean) {
         leaving = null
     }
     // Something opaque is on top: drawing the wallpaper would only be painted over.
-    if (covered) return
-    // The screen is black wherever the wallpaper doesn't cover it: with no wallpaper, and during a fade.
-    // Once a wallpaper is fully shown it covers everything, so there's nothing to fill.
-    Box(Modifier.fillMaxSize().drawBehind { if (shown == null || fade.value < 1f) drawRect(Color.Black) })
-    leaving?.let {
-        Image(it, null, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - fade.value }, contentScale = ContentScale.Crop)
+    if (!covered) {
+        // The screen is black wherever the wallpaper doesn't cover it: with no wallpaper, and during a fade.
+        // Once a wallpaper is fully shown it covers everything, so there's nothing to fill.
+        Box(Modifier.fillMaxSize().drawBehind { if (shown == null || fade.value < 1f) drawRect(Color.Black) })
+        leaving?.let {
+            Image(it, null, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - fade.value }, contentScale = ContentScale.Crop)
+        }
+        shown?.let {
+            Image(it, null, Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }, contentScale = ContentScale.Crop)
+        }
     }
-    shown?.let {
-        Image(it, null, Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }, contentScale = ContentScale.Crop)
-    }
+    // Kept while covered, only paused, so closing the grid carries on where the video was. Keyed by
+    // file, so another wallpaper gets a fresh player.
+    video?.let { file -> key(file) { LiveWallpaper(file, paused = covered, Modifier.fillMaxSize()) } }
 }
 
 private fun Modifier.closeOnUp(index: Int, onClose: () -> Unit) = onPreviewKeyEvent {

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_button_service_label">MonLauncher Home button</string>
+    <string name="home_button_service_description">Opens MonLauncher when you press Home on the remote, also on TVs whose own home screen keeps taking the button. It only listens for the Home button and reads nothing on the screen.</string>
+</resources>

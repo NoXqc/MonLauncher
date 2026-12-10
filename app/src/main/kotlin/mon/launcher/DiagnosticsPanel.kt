@@ -70,7 +70,7 @@ fun DiagnosticsPanel(onShowWelcome: () -> Unit, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun InfoRow(label: String, value: String) {
+internal fun InfoRow(label: String, value: String) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 2.dp).padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,

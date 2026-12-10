@@ -25,6 +25,22 @@ val photoPermission: String =
     else android.Manifest.permission.READ_EXTERNAL_STORAGE
 
 /**
+ * What the launcher asks for to list wallpapers in Download. Android 13 split photos and videos into two
+ * permissions; before that [photoPermission] covers both.
+ */
+val mediaPermissions: Array<String> =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        arrayOf(android.Manifest.permission.READ_MEDIA_IMAGES, android.Manifest.permission.READ_MEDIA_VIDEO)
+    } else {
+        arrayOf(photoPermission)
+    }
+
+private val VIDEO_EXTENSIONS = setOf("mp4", "webm", "mkv")
+
+/** A live wallpaper: a video that loops behind the home screen. Decided by the file name, like photos. */
+fun isVideoWallpaper(file: File): Boolean = file.extension.lowercase() in VIDEO_EXTENSIONS
+
+/**
  * Wallpapers live in app storage, so deleting needs no extra permission.
  * Uninstalling the launcher removes them.
  */
@@ -69,12 +85,14 @@ class WallpaperLibrary(private val context: Context) {
     fun import(file: File): File = file.inputStream().use { save(file.name, it) }
 
     /**
-     * Throws and keeps nothing if [data] is over [limitBytes], isn't a readable image, or ends before
-     * [expectedBytes] (an upload that was cut off).
+     * Throws and keeps nothing if [data] is over the size limit (bigger for videos), isn't a readable
+     * image or video, or ends before [expectedBytes] (an upload that was cut off).
      */
-    fun save(name: String, data: InputStream, limitBytes: Long = MAX_BYTES, expectedBytes: Long? = null): File {
+    fun save(name: String, data: InputStream, expectedBytes: Long? = null): File {
         folder.mkdirs()
         val target = uniqueName(safeName(name))
+        val video = isVideoWallpaper(target)
+        val limitBytes = if (video) MAX_VIDEO_BYTES else MAX_BYTES
         try {
             target.outputStream().use { out ->
                 val buffer = ByteArray(64 * 1024)
@@ -83,12 +101,16 @@ class WallpaperLibrary(private val context: Context) {
                     val n = data.read(buffer)
                     if (n < 0) break
                     total += n
-                    if (total > limitBytes) throw IllegalArgumentException("Image is larger than ${limitBytes / 1_000_000} MB")
+                    if (total > limitBytes) {
+                        throw IllegalArgumentException("${if (video) "Video" else "Image"} is larger than ${limitBytes / 1_000_000} MB")
+                    }
                     out.write(buffer, 0, n)
                 }
                 if (expectedBytes != null && total != expectedBytes) throw IllegalArgumentException("The upload was cut off")
             }
-            if (!isImage(target)) throw IllegalArgumentException("Not an image the TV can read")
+            if (if (video) !isVideo(target) else !isImage(target)) {
+                throw IllegalArgumentException(if (video) "Not a video the TV can play" else "Not an image the TV can read")
+            }
             return target
         } catch (e: Exception) {
             target.delete()
@@ -126,6 +148,9 @@ class WallpaperLibrary(private val context: Context) {
     private fun mimeType(file: File) = when (file.extension.lowercase()) {
         "png" -> "image/png"
         "webp" -> "image/webp"
+        "mp4" -> "video/mp4"
+        "webm" -> "video/webm"
+        "mkv" -> "video/x-matroska"
         else -> "image/jpeg"
     }
 
@@ -163,8 +188,10 @@ class WallpaperLibrary(private val context: Context) {
     }
 
     /** Thumbnails are shown at 16:9, so they're decoded straight to that shape: nothing visible is lost. */
-    private fun decodeSmall(file: File): Bitmap? =
-        decodeScreenSized(file, PixelSize(THUMB_WIDTH, THUMB_WIDTH * 9 / 16), MAX_DECODE_PIXELS)
+    private fun decodeSmall(file: File): Bitmap? {
+        val target = PixelSize(THUMB_WIDTH, THUMB_WIDTH * 9 / 16)
+        return if (isVideoWallpaper(file)) videoStill(file, target) else decodeScreenSized(file, target, MAX_DECODE_PIXELS)
+    }
 
     private fun images(dir: File, depth: Int): List<File> {
         if (depth <= 0) return emptyList()
@@ -182,6 +209,9 @@ class WallpaperLibrary(private val context: Context) {
         BitmapFactory.decodeFile(file.path, bounds)
         return bounds.outWidth > 0 && bounds.outHeight > 0
     }
+
+    /** Has a picture Android can decode a frame from. Says nothing about smooth playback. */
+    private fun isVideo(file: File): Boolean = videoStill(file, PixelSize(64, 36)) != null
 
     private fun safeName(name: String): String {
         val base = name.substringAfterLast('/').substringAfterLast('\\')
@@ -211,9 +241,11 @@ class WallpaperLibrary(private val context: Context) {
          */
         @OptIn(ExperimentalCoroutinesApi::class)
         val THUMBNAIL_DECODER = Dispatchers.IO.limitedParallelism(2)
-        val EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
+        val EXTENSIONS = setOf("jpg", "jpeg", "png", "webp") + VIDEO_EXTENSIONS
         const val THUMB_WIDTH = 480
         const val MAX_BYTES = 60_000_000L
+        /** About 4 minutes of 1080p H.264 at a high bitrate. A loop rarely needs more. */
+        const val MAX_VIDEO_BYTES = 400_000_000L
         const val SEEDED = "seeded_default"
         const val DEFAULT_NAME = "default.jpg"
     }

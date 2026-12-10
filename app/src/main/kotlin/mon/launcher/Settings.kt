@@ -146,6 +146,9 @@ fun SettingsPanel(
     var showCitySearch by remember { mutableStateOf(false) }
     var showUpdate by remember { mutableStateOf(false) }
     var showApps by remember { mutableStateOf(false) }
+    var showHomeButton by remember { mutableStateOf(false) }
+    // Read again when its panel closes, since ADB may have turned the service on meanwhile.
+    val homeButtonOn = remember(showHomeButton) { HomeButtonService.isEnabled(context) }
     LaunchedEffect(Unit) { onCheckUpdate() }
     val iconPacks = remember { IconPacks(context) }
     // Looked up off the main thread, and again only when the choice changes. Null until loaded.
@@ -206,6 +209,10 @@ fun SettingsPanel(
             BasicText("Icon pack", style = PanelText.row)
             BasicText("${iconPackName.orEmpty()}  ›", style = PanelText.value, maxLines = 1)
         }
+        PanelRow(remember { FocusRequester() }, onSelect = { showHomeButton = true }) {
+            BasicText("Home button", style = PanelText.row)
+            BasicText(if (homeButtonOn) "On  ›" else "Off  ›", style = PanelText.value)
+        }
         // Only when there's something in it.
         if (hiddenCount > 0 || customOrder) {
             PanelRow(remember { FocusRequester() }, onSelect = { showApps = true }) {
@@ -235,6 +242,7 @@ fun SettingsPanel(
     if (showApps) {
         AppsSettingsPanel(hiddenCount, onOpenHidden, customOrder, onSortApps, onDismiss = { showApps = false })
     }
+    if (showHomeButton) HomeButtonPanel(onDismiss = { showHomeButton = false })
     if (showUpdate) update?.let { UpdatePanel(it, onDismiss = { showUpdate = false }) }
     if (showWeather) WeatherPanel(settings, onChange, onDismiss = { showWeather = false })
     if (showCitySearch) {

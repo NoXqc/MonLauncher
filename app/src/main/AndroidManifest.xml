@@ -4,8 +4,10 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
-    <!-- Wallpaper imports from Download. Android 13+ uses READ_MEDIA_IMAGES; 12 and older use READ_EXTERNAL_STORAGE. -->
+    <!-- Wallpaper imports from Download. Android 13+ uses READ_MEDIA_IMAGES (photos) and READ_MEDIA_VIDEO
+         (live wallpapers); 12 and older use READ_EXTERNAL_STORAGE for both. -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- For the local web pages: wallpaper upload and diagnostics. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -43,6 +45,20 @@
                 <category android:name="android.intent.category.LAUNCHER_APP" />
             </intent-filter>
         </activity>
+        <!-- Optional: sends the remote's Home button to MonLauncher. Off until the user turns it on
+             (Settings > Home button shows how). -->
+        <service
+            android:name=".HomeButtonService"
+            android:exported="true"
+            android:label="@string/home_button_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/home_button_service" />
+        </service>
         <!-- Android's installer reports back here, and so does Android once an update is in place. -->
         <receiver android:name=".UpdateReceiver" android:exported="false">
             <intent-filter>

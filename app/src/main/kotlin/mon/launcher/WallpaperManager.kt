@@ -126,7 +126,8 @@ fun WallpaperManager(
                     Column {
                         BasicText("Wallpaper", style = titleStyle)
                         BasicText(
-                            "Pick one to use it. Hold OK on one of yours to save a copy or delete it.",
+                            "Pick one to use it. Hold OK on one of yours to save a copy or delete it. " +
+                                "Videos (MP4, WebM, MKV) play as live wallpapers.",
                             Modifier.padding(top = 4.dp),
                             style = noteStyle,
                         )
@@ -265,6 +266,7 @@ private fun Thumbnail(
                 Box(Modifier.size(7.dp).clip(CircleShape).background(Color.White))
                 BasicText("Current", style = PanelText.note.copy(color = Color.White, fontWeight = FontWeight.Medium))
             }
+            if (isVideoWallpaper(file)) BasicText(if (current) "· Live" else "Live", style = PanelText.note)
         }
     }
 }
@@ -321,7 +323,7 @@ private fun UploadPanel(
         address = address,
         failed = !started,
         instructions = "Scan with a phone camera, or on any phone or computer on the same Wi-Fi open:",
-        footer = "Waiting for a photo… This closes by itself once it arrives. Back cancels.",
+        footer = "Waiting for a photo or video… This closes by itself once it arrives. Back cancels.",
         onDismiss = onDismiss,
     )
 }

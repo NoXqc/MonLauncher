@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.graphics.Rect
+import android.media.MediaMetadataRetriever
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import mon.launcher.core.PixelSize
@@ -14,11 +15,13 @@ import java.io.File
  * [sharp] is 1920x1080.
  * [glass] is a light blur, for the dock and settings button.
  * [heavy] is a strong blur, for the grid, panels and upload page.
+ * [video] is set for a live wallpaper: it plays over [sharp], a frame taken from it, and the blurs are
+ * made from that frame.
  *
  * The [ImageBitmap] wrappers are made once and live exactly as long as this object, so Compose sees the
  * same image on every frame and the bitmaps are freed together when the wallpaper is replaced.
  */
-class WallpaperImages(val sharp: Bitmap, val glass: Bitmap, val heavy: Bitmap, val version: String) {
+class WallpaperImages(val sharp: Bitmap, val glass: Bitmap, val heavy: Bitmap, val version: String, val video: File? = null) {
     val sharpImage: ImageBitmap = sharp.asImageBitmap()
     val glassImage: ImageBitmap = glass.asImageBitmap()
     val heavyImage: ImageBitmap = heavy.asImageBitmap()
@@ -58,6 +61,43 @@ internal fun decodeScreenSized(file: File, target: PixelSize, maxPixels: Long): 
     }
 }.onFailure { logProblem("Couldn't decode ${file.name}", it) }.getOrNull()
 
+/**
+ * A frame from a video wallpaper, cropped to [target]'s shape and at most its size. Taken a second in,
+ * since many videos open on black. Null if Android can't decode the video.
+ */
+internal fun videoStill(file: File, target: PixelSize): Bitmap? = runCatching {
+    val retriever = MediaMetadataRetriever()
+    try {
+        retriever.setDataSource(file.path)
+        val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        val atUs = minOf(1_000_000L, durationMs * 1000 / 2)
+        val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+        val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+        if (width <= 0 || height <= 0) return@runCatching null
+        // Scaled by the decoder so a 4K frame is never in memory whole. Fits inside the box, keeping its shape.
+        val plan = decodePlan(PixelSize(width, height), target, MAX_DECODE_PIXELS)
+        val frame = retriever.getScaledFrameAtTime(
+            atUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, plan.scaled.width, plan.scaled.height,
+        ) ?: return@runCatching null
+        cropToShape(frame, target)
+    } finally {
+        retriever.release()
+    }
+}.onFailure { logProblem("Couldn't read a frame of ${file.name}", it) }.getOrNull()
+
+/** Center-crops [bitmap] to [target]'s aspect ratio, and scales it down to [target] if it's bigger. */
+private fun cropToShape(bitmap: Bitmap, target: PixelSize): Bitmap {
+    val wanted = target.width.toFloat() / target.height
+    val (w, h) = if (bitmap.width.toFloat() / bitmap.height > wanted) {
+        (bitmap.height * wanted).toInt() to bitmap.height
+    } else {
+        bitmap.width to (bitmap.width / wanted).toInt()
+    }
+    val cropped = if (w == bitmap.width && h == bitmap.height) bitmap
+    else Bitmap.createBitmap(bitmap, (bitmap.width - w) / 2, (bitmap.height - h) / 2, w.coerceAtLeast(1), h.coerceAtLeast(1))
+    return if (cropped.width > target.width) Bitmap.createScaledBitmap(cropped, target.width, target.height, true) else cropped
+}
+
 object Wallpaper {
     private const val WIDTH = 1920
     private const val HEIGHT = 1080
@@ -84,9 +124,10 @@ object Wallpaper {
         // The processing format is part of the key, so pictures cached before a change are made again.
         val stamp = "$version#$CACHE_FORMAT"
         val dir = File(cacheRoot, Integer.toHexString(stamp.hashCode()))
-        readCache(dir, stamp, version)?.let { dir.setLastModified(System.currentTimeMillis()); return Loaded(it, null) }
+        val video = file.takeIf(::isVideoWallpaper)
+        readCache(dir, stamp, version, video)?.let { dir.setLastModified(System.currentTimeMillis()); return Loaded(it, null) }
         val fresh = decode(file) ?: return null
-        return Loaded(fresh.toImages(version)) {
+        return Loaded(fresh.toImages(version, video)) {
             runCatching {
                 writeCache(dir, stamp, fresh)
                 prune(cacheRoot)
@@ -104,24 +145,25 @@ object Wallpaper {
 
     private class Processed(val sharp: Bitmap, val glassSmall: Bitmap, val heavySmall: Bitmap) {
         // The heavy blur stays a normal bitmap: the upload page compresses it, and it's tiny.
-        fun toImages(version: String) = WallpaperImages(
+        fun toImages(version: String, video: File?) = WallpaperImages(
             sharp = sharp.drawOnly(),
             glass = glassSmall.drawOnly(),
             heavy = heavySmall,
             version = version,
+            video = video,
         )
     }
 
     /** Decodes straight to a GPU-only bitmap, see [drawOnly]. */
     private val drawOnlyDecode get() = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.HARDWARE }
 
-    private fun readCache(dir: File, stamp: String, version: String): WallpaperImages? = runCatching {
+    private fun readCache(dir: File, stamp: String, version: String, video: File?): WallpaperImages? = runCatching {
         if (File(dir, "stamp").readText() != stamp) return null
         Processed(
             sharp = BitmapFactory.decodeFile(File(dir, "sharp.jpg").path, drawOnlyDecode) ?: return null,
             glassSmall = BitmapFactory.decodeFile(File(dir, "glass.png").path, drawOnlyDecode) ?: return null,
             heavySmall = BitmapFactory.decodeFile(File(dir, "heavy.png").path) ?: return null,
-        ).toImages(version)
+        ).toImages(version, video)
     }.getOrNull()
 
     private fun writeCache(dir: File, stamp: String, images: Processed) {
@@ -134,7 +176,9 @@ object Wallpaper {
     }
 
     private fun decode(file: File): Processed? {
-        val decoded = decodeScreenSized(file, PixelSize(WIDTH, HEIGHT), MAX_DECODE_PIXELS) ?: return null
+        val screen = PixelSize(WIDTH, HEIGHT)
+        val decoded = (if (isVideoWallpaper(file)) videoStill(file, screen) else decodeScreenSized(file, screen, MAX_DECODE_PIXELS))
+            ?: return null
         val sharp = if (decoded.width == WIDTH && decoded.height == HEIGHT) {
             decoded
         } else {

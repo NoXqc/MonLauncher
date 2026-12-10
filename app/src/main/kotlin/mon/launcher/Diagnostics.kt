@@ -112,6 +112,9 @@ object DiagnosticsReport {
         appendLine("Default home app: ${if (isDefaultHome(context)) "yes" else "no"}")
         val photos = context.checkSelfPermission(photoPermission) == android.content.pm.PackageManager.PERMISSION_GRANTED
         appendLine("Photo access (wallpaper imports from Download): ${if (photos) "granted" else "not granted"}")
+        val videos = mediaPermissions.all { context.checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }
+        appendLine("Video access (live wallpapers from Download): ${if (videos) "granted" else "not granted"}")
+        appendLine("Home button service: ${if (HomeButtonService.isEnabled(context)) "on" else "off"}")
         appendLine()
 
         val crashes = CrashLog.reports(context)
@@ -179,7 +182,7 @@ object DiagnosticsReport {
         lines.drop(start).takeWhile { it.isNotBlank() }.take(40).joinToString("\n") { "  $it" }
     }.getOrElse { "  (couldn't read trace: ${it.message})" }
 
-    private fun isDefaultHome(context: Context) = runCatching {
+    fun isDefaultHome(context: Context) = runCatching {
         context.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_HOME)
     }.getOrDefault(false)
 

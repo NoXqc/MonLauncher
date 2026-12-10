@@ -172,9 +172,8 @@ class MainActivity : ComponentActivity() {
             addAction(Intent.ACTION_EXTERNAL_APPLICATIONS_UNAVAILABLE)
         })
 
-        if (checkSelfPermission(photoPermission) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(photoPermission), 1)
-        }
+        val missing = mediaPermissions.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 1)
 
         keepWeatherFresh()
         keepUpdateChecked()

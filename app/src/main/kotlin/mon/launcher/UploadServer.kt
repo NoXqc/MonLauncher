@@ -113,7 +113,7 @@ class UploadServer(
   .tile .label { text-align: center; }
   .tile .label b { display: block; font-size: 18px; font-weight: 500; }
   .tile .label span { color: var(--dim); font-size: 14px; }
-  .tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .tile img, .tile video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .tile.has-photo { cursor: default; }
   .tile.has-photo:hover { transform: none; box-shadow: 0 3px 10px rgba(0,0,0,.3); }
   .tile.has-photo::after { opacity: 0 !important; }
@@ -164,9 +164,9 @@ class UploadServer(
     </div>
 
     <button class="tile" id="pick" type="button">
-      <div class="label" id="label"><b>Choose a photo</b><span>Landscape photos look best</span></div>
+      <div class="label" id="label"><b>Choose a photo or video</b><span>Landscape looks best. A video loops as a live wallpaper.</span></div>
     </button>
-    <input id="file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+    <input id="file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/x-matroska,.mkv" hidden>
 
     <div class="row" id="applyRow">
       <span>Set as wallpaper</span>
@@ -174,7 +174,7 @@ class UploadServer(
     </div>
 
     <div class="status" id="status">
-      <div class="note">The photo is saved to the TV's wallpapers. This page closes on the TV once it arrives.</div>
+      <div class="note">It's saved to the TV's wallpapers. This page closes on the TV once it arrives. For videos, 1080p H.264 MP4 plays smoothly on every TV.</div>
     </div>
   </main>
 
@@ -205,9 +205,11 @@ class UploadServer(
 
   function send(f) {
     sending = true;
-    var preview = document.createElement("img");
+    var video = /^video\//.test(f.type) || /\.mkv$/i.test(f.name);
+    var preview = document.createElement(video ? "video" : "img");
     preview.src = URL.createObjectURL(f);
-    preview.alt = "";
+    if (video) { preview.muted = true; preview.loop = true; preview.autoplay = true; preview.setAttribute("playsinline", ""); }
+    else preview.alt = "";
     pick.classList.add("has-photo");
     document.getElementById("label").hidden = true;
     pick.appendChild(preview);
@@ -238,7 +240,7 @@ class UploadServer(
   function failed(message) {
     sending = false;
     pick.classList.remove("has-photo");
-    var img = pick.querySelector("img"); if (img) img.remove();
+    var img = pick.querySelector("img, video"); if (img) img.remove();
     document.getElementById("label").hidden = false;
     applyRow.hidden = false;
     file.value = "";

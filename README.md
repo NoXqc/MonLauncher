@@ -25,6 +25,8 @@ Early beta.
 - Weather under the clock, for a city you pick
 - Updates from inside the app: Settings shows when a new version is out, and installs it
 - Custom wallpapers: pick one from Download, or send one from your phone or computer by scanning a QR code
+- Live wallpapers: a video (MP4, WebM or MKV) loops behind the home screen, muted. 1080p H.264 MP4 plays smoothly on every TV
+- Home button service: the remote's Home button opens MonLauncher, also on Google TV, whose own home screen keeps the button otherwise
 - Icon pack support
 - Navigation sounds, with on/off and volume settings
 - Diagnostics: view crash reports on your phone and download them to send with a bug report
@@ -81,7 +83,19 @@ Google TV does not list third-party launchers in Settings > Default apps. Use on
 
 Sideload Launcher Manager (1.0.4 for Android TV) via Downloader code `160445` or from the [XDA thread](https://forum.xda-developers.com/t/app-firetv-noroot-launcher-manager-change-launcher-without-root.4176349/post-83705245), open it, and select MonLauncher as the default launcher.
 
-**2. ADB**
+**2. Home button service (ADB, keeps the stock home screen)**
+
+MonLauncher has an optional accessibility service that only listens for the Home button and opens MonLauncher. It works while the stock home screen stays on, so nothing has to be turned off.
+
+1. Install MonLauncher and open it once.
+2. In MonLauncher, go to **Settings > Home button > ADB commands on your phone** and scan the QR code. The page lists the commands for your TV, filled in with its address and its stock home screen, each with a copy button. Other accessibility services you use stay on.
+3. Run them in order on a computer. Reload the page to see what changed. The page also has the Undo commands.
+
+On some TVs you can turn on **MonLauncher Home button** in the TV's accessibility settings instead (Settings > Home button > Accessibility settings). Android 13 and newer grey it out for apps that weren't installed from a store, until the "Allow the Home button service" command from the page has run.
+
+Using Git Bash on Windows? Put `MSYS_NO_PATHCONV=1` in front of each command, or it changes the slashes in them.
+
+**3. ADB, turning the stock home screen off**
 
 The stock home screen always takes the Home button while it's enabled, even if you set MonLauncher as the default. So with ADB, you turn the stock home screen off instead. Turning it off doesn't uninstall it, and you can turn it back on at any time (see [Switch back](#switch-back)).
 
@@ -130,6 +144,7 @@ Releases are all signed with the same key, so they install over each other. A bu
 Switch back before uninstalling MonLauncher. Uninstalling it first leaves the TV without a home screen until you switch back.
 
 - Launcher Manager: open it and turn off the custom launcher. The stock home screen comes back.
+- Home button service: run the **Undo** commands from Settings > Home button > ADB commands on your phone, or turn **MonLauncher Home button** off in the TV's accessibility settings.
 - ADB: turn the stock home screen back on:
 
   ```bash
