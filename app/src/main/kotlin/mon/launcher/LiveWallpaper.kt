@@ -1,13 +1,14 @@
 package mon.launcher
 
 import android.content.Context
-import android.graphics.Matrix
-import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
-import android.view.Surface
-import android.view.TextureView
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -16,90 +17,138 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.io.File
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
- * A live wallpaper: [file] loops, muted, behind the home screen. The still frame drawn under it shows
- * until the first video frame is ready, then the video fades in over it.
+ * A live wallpaper: [file] loops, muted, behind the home screen.
+ *
+ * Built to keep the TV responsive. The video plays in a SurfaceView: its frames go to a layer of their
+ * own that the TV's display hardware puts under the launcher, the way video players and other TV
+ * launchers do it. The launcher's window isn't drawn again for each video frame, so a playing wallpaper
+ * costs the home screen nothing between key presses. (A TextureView would redraw the whole window,
+ * glass included, 24 to 60 times a second.)
+ *
+ * [still], a frame of the video, is drawn over it until the video's first frame is on screen, then fades
+ * out. [stillAlpha] is the wallpaper change fade, applied on top.
  *
  * Plays only while the launcher is on screen. Leaving for an app releases the player, so the app gets
- * the TV's video decoder; coming back starts it again where it was. [paused] (something opaque covers
- * the home screen) keeps the player but stops it and hides it.
+ * the TV's video decoder; coming back starts it again where it was. [paused] stops the video while
+ * something opaque covers the home screen; [covered] also skips drawing the still.
  */
 @Composable
-fun LiveWallpaper(file: File, paused: Boolean, modifier: Modifier = Modifier) {
+fun LiveWallpaper(
+    file: File,
+    still: ImageBitmap?,
+    stillAlpha: () -> Float,
+    paused: Boolean,
+    covered: Boolean,
+) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var onScreen by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
-    DisposableEffect(lifecycle) {
+    var showing by remember(file) { mutableStateOf(false) }
+    var videoSize by remember(file) { mutableStateOf(IntSize.Zero) }
+    val loop = remember(file) { VideoLoop(context, file, onShowing = { showing = it }, onSize = { videoSize = it }) }
+    // Straight from the lifecycle event, not through Compose state: Compose doesn't recompose while the
+    // launcher is off screen, so a state change would only release the player once Home came back.
+    DisposableEffect(loop, lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> onScreen = true
-                Lifecycle.Event.ON_STOP -> onScreen = false
+                Lifecycle.Event.ON_START -> loop.setOnScreen(true)
+                Lifecycle.Event.ON_STOP -> loop.setOnScreen(false)
                 else -> Unit
             }
         }
         lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycle.removeObserver(observer)
+            loop.release()
+        }
     }
-    var showing by remember(file) { mutableStateOf(false) }
-    val loop = remember(file) { VideoLoop(context, file, onShowing = { showing = it }) }
-    DisposableEffect(loop) { onDispose { loop.release() } }
-    LaunchedEffect(loop, onScreen, paused) { loop.update(active = onScreen, paused = paused) }
-    val fade = remember(file) { Animatable(0f) }
-    LaunchedEffect(showing) { if (showing) fade.animateTo(1f, tween(500)) else fade.snapTo(0f) }
-    AndroidView(
-        factory = { loop.view },
-        modifier = modifier.graphicsLayer { alpha = if (paused) 0f else fade.value },
-    )
+    LaunchedEffect(loop, paused) { loop.setPaused(paused) }
+    // The still fades out over the video, not the video in: a SurfaceView can't be faded by Compose.
+    val reveal = remember(file) { Animatable(0f) }
+    LaunchedEffect(showing) { if (showing) reveal.animateTo(1f, tween(500)) else reveal.snapTo(0f) }
+
+    Box(Modifier.fillMaxSize().clipToBounds()) {
+        AndroidView(factory = { loop.view }, modifier = Modifier.coverScreen(videoSize))
+    }
+    if (!covered && still != null) {
+        Image(
+            still,
+            null,
+            // Read while drawing, so the fades don't recompose anything.
+            Modifier.fillMaxSize().graphicsLayer { alpha = stillAlpha() * (1f - reveal.value) },
+            contentScale = ContentScale.Crop,
+        )
+    }
 }
 
-/**
- * One [MediaPlayer] drawing into a [TextureView] (a TextureView, not a SurfaceView, so Compose can fade
- * it and draw the home screen over it like any other layer). Main thread only.
- */
+/** Sizes the video so it covers the screen, center-cropped like the photo wallpapers. */
+private fun Modifier.coverScreen(video: IntSize) = layout { measurable, constraints ->
+    val width = constraints.maxWidth
+    val height = constraints.maxHeight
+    val scale = if (video.width > 0 && video.height > 0) {
+        max(width.toFloat() / video.width, height.toFloat() / video.height)
+    } else {
+        0f
+    }
+    val w = if (scale > 0f) (video.width * scale).roundToInt() else width
+    val h = if (scale > 0f) (video.height * scale).roundToInt() else height
+    val placeable = measurable.measure(Constraints.fixed(w, h))
+    layout(width, height) { placeable.place((width - w) / 2, (height - h) / 2) }
+}
+
+/** One [MediaPlayer] drawing into a [SurfaceView] behind the launcher's window. Main thread only. */
 private class VideoLoop(
     context: Context,
     private val file: File,
-    /** False until a frame is on screen, and again if playback fails. */
+    /** False until a frame is on screen, and again once the surface is gone or playback failed. */
     private val onShowing: (Boolean) -> Unit,
-) : TextureView.SurfaceTextureListener {
-    val view = TextureView(context).also {
-        it.surfaceTextureListener = this
-        it.isOpaque = false
-    }
-    private var surface: Surface? = null
+    private val onSize: (IntSize) -> Unit,
+) : SurfaceHolder.Callback {
+    // Default Z order: under the window, which shows the video through the hole the view leaves.
+    val view = SurfaceView(context).also { it.holder.addCallback(this) }
+    private var surfaceReady = false
     private var player: MediaPlayer? = null
     private var prepared = false
     private var active = false
     private var paused = false
     /** Where to carry on after the player was released for another app. */
     private var resumeAtMs = 0
-    private var videoWidth = 0
-    private var videoHeight = 0
     /** Set after an error, so a file Android can't play isn't retried on every return to Home. */
     private var failed = false
 
-    fun update(active: Boolean, paused: Boolean) {
-        this.active = active
+    fun setOnScreen(onScreen: Boolean) {
+        active = onScreen
+        sync()
+    }
+
+    fun setPaused(paused: Boolean) {
         this.paused = paused
         sync()
     }
 
     fun release() {
+        view.holder.removeCallback(this)
         stopPlayer()
-        surface?.release()
-        surface = null
     }
 
     private fun sync() {
-        if (!active || surface == null || failed) {
+        if (!active || !surfaceReady || failed) {
             stopPlayer()
             return
         }
@@ -110,13 +159,12 @@ private class VideoLoop(
     }
 
     private fun start() {
-        val target = surface ?: return
         val created = MediaPlayer()
         player = created
         prepared = false
         try {
             created.setDataSource(file.path)
-            created.setSurface(target)
+            created.setDisplay(view.holder)
             created.isLooping = true
             created.setVolume(0f, 0f)
             created.setOnPreparedListener { ready ->
@@ -130,9 +178,7 @@ private class VideoLoop(
                 false
             }
             created.setOnVideoSizeChangedListener { _, width, height ->
-                videoWidth = width
-                videoHeight = height
-                cropToFill()
+                if (width > 0 && height > 0) onSize(IntSize(width, height))
             }
             created.setOnErrorListener { _, what, extra ->
                 logProblem("Live wallpaper ${file.name} stopped: error $what/$extra")
@@ -154,44 +200,20 @@ private class VideoLoop(
         if (prepared) resumeAtMs = runCatching { current.currentPosition }.getOrDefault(0)
         prepared = false
         runCatching { current.release() }
-        // The last frame stays in the TextureView, so the wallpaper doesn't flash back to the still
-        // frame. A failure does go back to it.
-        if (failed) onShowing(false)
+        // The surface keeps no picture once the player is gone: the still covers it again.
+        onShowing(false)
     }
 
-    /** Fills the screen like the photo wallpapers (center crop), for videos that aren't 16:9. */
-    private fun cropToFill() {
-        val viewWidth = view.width.toFloat()
-        val viewHeight = view.height.toFloat()
-        if (videoWidth <= 0 || videoHeight <= 0 || viewWidth <= 0f || viewHeight <= 0f) return
-        // The TextureView stretches the video to its size; undo that, then scale up to cover.
-        val videoRatio = videoWidth.toFloat() / videoHeight
-        val viewRatio = viewWidth / viewHeight
-        val matrix = Matrix()
-        if (videoRatio > viewRatio) {
-            matrix.setScale(videoRatio / viewRatio, 1f, viewWidth / 2, viewHeight / 2)
-        } else {
-            matrix.setScale(1f, viewRatio / videoRatio, viewWidth / 2, viewHeight / 2)
-        }
-        view.setTransform(matrix)
-    }
-
-    override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
-        surface = Surface(texture)
-        cropToFill()
+    override fun surfaceCreated(holder: SurfaceHolder) {
+        surfaceReady = true
         sync()
     }
 
-    override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = cropToFill()
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
 
-    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        // Android takes the surface back when the launcher leaves the screen.
+        surfaceReady = false
         stopPlayer()
-        surface?.release()
-        surface = null
-        // A new texture starts empty: show the still frame until the video draws again.
-        onShowing(false)
-        return true
     }
-
-    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
 }

@@ -351,7 +351,8 @@ fun HomeScreen(
     ) {
         // No background here: WallpaperLayer fills black only where the wallpaper doesn't cover.
         Box(Modifier.fillMaxSize().onSizeChanged { screen = it }) {
-            WallpaperLayer(wallpaper?.sharpImage, wallpaper?.video, covered = wallpaperCovered)
+            // The wallpaper page is opaque too, but has its own window: the home screen stays drawn under it.
+            WallpaperLayer(wallpaper?.sharpImage, wallpaper?.video, covered = wallpaperCovered, videoPaused = showWallpapers)
 
             Clock(
                 weather = weather,
@@ -862,7 +863,7 @@ private fun Modifier.opensOn(key: Key, action: () -> Unit) = onPreviewKeyEvent {
  * next change, this lets go of the old image as soon as the fade ends. Skips drawing while [covered].
  */
 @Composable
-private fun WallpaperLayer(image: ImageBitmap?, video: File?, covered: Boolean) {
+private fun WallpaperLayer(image: ImageBitmap?, video: File?, covered: Boolean, videoPaused: Boolean) {
     var shown by remember { mutableStateOf(image) }
     var leaving by remember { mutableStateOf<ImageBitmap?>(null) }
     val fade = remember { Animatable(1f) }
@@ -882,13 +883,20 @@ private fun WallpaperLayer(image: ImageBitmap?, video: File?, covered: Boolean) 
         leaving?.let {
             Image(it, null, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - fade.value }, contentScale = ContentScale.Crop)
         }
-        shown?.let {
-            Image(it, null, Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }, contentScale = ContentScale.Crop)
+        if (video == null) {
+            shown?.let {
+                Image(it, null, Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }, contentScale = ContentScale.Crop)
+            }
         }
     }
-    // Kept while covered, only paused, so closing the grid carries on where the video was. Keyed by
-    // file, so another wallpaper gets a fresh player.
-    video?.let { file -> key(file) { LiveWallpaper(file, paused = covered, Modifier.fillMaxSize()) } }
+    // Kept while covered, only paused, so closing the grid carries on where the video was. It draws its
+    // still frame itself, over the video until the video is showing. Keyed by file, so another
+    // wallpaper gets a fresh player.
+    video?.let { file ->
+        key(file) {
+            LiveWallpaper(file, still = shown, stillAlpha = { fade.value }, paused = covered || videoPaused, covered = covered)
+        }
+    }
 }
 
 private fun Modifier.closeOnUp(index: Int, onClose: () -> Unit) = onPreviewKeyEvent {
